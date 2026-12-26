@@ -1,0 +1,30 @@
+/* The helper screen in the languages domestic helpers in the Gulf most often speak.
+   Draft translations: have a native speaker check each one before real use.
+   {n} is replaced with the wearer's name. The two parts of a state are the big sentence and the small one. */
+window.PP = { T: {
+  en: { name: "English", OK: ["{n} is OK"], POSSIBLE_CONCERN: ["Keep an eye on {n}"],
+    CANT_MEASURE: ["Can't measure right now", "This is not an alarm."], ALERT: ["Please go to {n} now", "The family has been told."],
+    UNKNOWN: ["Waiting for the watch", "Make sure the watch is on and charged."],
+    checking: "I'm checking", thanks: "Thank you. The family knows.", help: "I need help", again: "Tap again to ring the family",
+    notSent: "Not sent. Move closer to the watch and try again.", back: "Back" },
+  ar: { name: "العربية", rtl: 1, OK: ["{n} بخير"], POSSIBLE_CONCERN: ["انتبه إلى {n}"],
+    CANT_MEASURE: ["لا يمكن القياس الآن", "هذا ليس إنذارًا."], ALERT: ["يُرجى الذهاب إلى {n} الآن", "تم إبلاغ العائلة."],
+    UNKNOWN: ["في انتظار الساعة", "تأكّد من أن الساعة تعمل ومشحونة."],
+    checking: "أنا أتحقق الآن", thanks: "شكرًا. العائلة تعلم.", help: "أحتاج إلى مساعدة", again: "اضغط مرة أخرى للاتصال بالعائلة",
+    notSent: "لم يتم الإرسال. اقترب من الساعة وحاول مرة أخرى.", back: "رجوع" },
+  hi: { name: "हिन्दी", OK: ["{n} ठीक हैं"], POSSIBLE_CONCERN: ["{n} पर ध्यान रखें"],
+    CANT_MEASURE: ["अभी माप नहीं हो पा रहा", "यह अलार्म नहीं है।"], ALERT: ["कृपया अभी {n} के पास जाएँ", "परिवार को बता दिया गया है।"],
+    UNKNOWN: ["घड़ी का इंतज़ार", "देखें कि घड़ी चालू और चार्ज है।"],
+    checking: "मैं देख रहा/रही हूँ", thanks: "धन्यवाद। परिवार को पता है।", help: "मुझे मदद चाहिए", again: "परिवार को बुलाने के लिए फिर दबाएँ",
+    notSent: "नहीं भेजा गया। घड़ी के पास जाकर फिर कोशिश करें।", back: "वापस" },
+  tl: { name: "Tagalog", OK: ["Ayos lang si {n}"], POSSIBLE_CONCERN: ["Bantayan si {n}"],
+    CANT_MEASURE: ["Hindi makasukat ngayon", "Hindi ito alarma."], ALERT: ["Puntahan si {n} ngayon", "Nasabihan na ang pamilya."],
+    UNKNOWN: ["Hinihintay ang relo", "Tiyaking naka-on at may charge ang relo."],
+    checking: "Titingnan ko na", thanks: "Salamat. Alam na ng pamilya.", help: "Kailangan ko ng tulong", again: "Pindutin ulit para tawagan ang pamilya",
+    notSent: "Hindi naipadala. Lumapit sa relo at subukan ulit.", back: "Bumalik" },
+  ml: { name: "മലയാളം", OK: ["{n} സുഖമായിരിക്കുന്നു"], POSSIBLE_CONCERN: ["{n}-നെ ശ്രദ്ധിക്കുക"],
+    CANT_MEASURE: ["ഇപ്പോൾ അളക്കാൻ കഴിയുന്നില്ല", "ഇത് ഒരു അലാറം അല്ല."], ALERT: ["ദയവായി ഇപ്പോൾ തന്നെ {n}-ന്റെ അടുത്തേക്ക് പോകുക", "കുടുംബത്തെ അറിയിച്ചിട്ടുണ്ട്."],
+    UNKNOWN: ["വാച്ചിനായി കാത്തിരിക്കുന്നു", "വാച്ച് ഓണാണെന്നും ചാർജുണ്ടെന്നും ഉറപ്പാക്കുക."],
+    checking: "ഞാൻ നോക്കുന്നു", thanks: "നന്ദി. കുടുംബത്തിന് അറിയാം.", help: "എനിക്ക് സഹായം വേണം", again: "കുടുംബത്തെ വിളിക്കാൻ വീണ്ടും അമർത്തുക",
+    notSent: "അയച്ചില്ല. വാച്ചിന്റെ അടുത്തേക്ക് പോയി വീണ്ടും ശ്രമിക്കുക.", back: "തിരികെ" },
+} };

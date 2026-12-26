@@ -1,0 +1,9 @@
+# made by the Arduino IDE
+build/
+# only on this computer
+.claude/
+__pycache__/
+original-site/
+previous-*.zip
+watch_2D_drawing_*.png
+watch_preview.png

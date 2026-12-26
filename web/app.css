@@ -1,0 +1,86 @@
+/* Pale blue page, soft raised cards, one big card with the answer.
+   The big card's colour answers "is she OK?": teal, amber, slate, dark slate, deep red.
+   Red means help or alarm and nothing else. Blue is for what can be pressed or is chosen. Coral is the heart in the charts. */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 112.5%; -webkit-text-size-adjust: 100%; }
+body {
+  --bg: #e9effa; --card: #f8faff; --field: #fff; --line: #d3dced; --edge: #6c7b99; --ink: #1b2540; --ink2: #465270; --shade: rgba(110, 132, 180, .28);
+  --coral: #e8414a; --blue: #3a58a6; --red: #b3141e; --teal: #176a80; --warn: #fce7b6; --tone: #36415b; --on: #fff;
+  font: 1rem/1.45 ui-rounded, "SF Pro Rounded", "Segoe UI Variable Text", "Segoe UI", Roboto, system-ui, sans-serif; color: var(--ink); background: var(--bg); overflow-wrap: break-word; color-scheme: light;
+  max-width: 640px; min-height: 100vh; margin: 0 auto; padding: calc(10px + env(safe-area-inset-top)) 16px calc(130px + env(safe-area-inset-bottom));
+}
+[data-state=ok] { --tone: #176a80; } [data-state=watch] { --tone: #f4b93f; --on: #2a1d00; } [data-state=cant] { --tone: #4a5a86; }
+body[data-state=alert] { --tone: #b3141e; --bg: #f7dfe4; }
+@media (prefers-color-scheme: dark) {
+  body { --bg: #20273a; --card: #2b344b; --field: #1a2133; --line: #414d6e; --edge: #7f8fb4; --ink: #eaeffa; --ink2: #b4bfd8; --shade: rgba(5, 8, 18, .4); --coral: #ff7a80; --blue: #a3b8ee; --red: #ffa3a8; --teal: #86cfe2; --warn: #4c3c17; color-scheme: dark; }
+  body[data-state=alert] { --bg: #3a1c28; }
+}
+[hidden] { display: none !important; }
+h1, h2, h3, b, label, legend { line-height: 1.2; font-weight: 750; } h2 { font-size: 1.22rem; } h3 { font-size: 1.06rem; }
+ul, ol { list-style: none; } a { color: inherit; } button, input { font: inherit; color: inherit; } fieldset { border: 0; min-width: 0; }
+:focus-visible { outline: 4px solid var(--blue); outline-offset: 3px; } main:focus { outline: none; } .hero :focus-visible { outline-color: var(--on); }
+svg path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+i { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--edge); font-style: normal; font-weight: 750; font-size: 1.15rem; } i path { stroke-width: 3; } i svg { width: 28px; } .done { border-color: var(--teal); color: var(--teal); }
+progress { width: 100%; height: 16px; accent-color: var(--blue); }
+.top { display: flex; align-items: center; gap: 12px; min-height: 60px; } .top div { flex: 1; min-width: 0; } #title { font-size: 1.15rem; } #fresh { line-height: 1.2; color: var(--ink2); }
+body:not([data-page=now]) #logo { display: none; } body:not([data-page=now]) #title { font-size: 1.8rem; }
+#set { flex: none; display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 0 18px 0 14px; border-radius: 28px; background: var(--card); box-shadow: 0 3px 12px var(--shade); font-weight: 700; text-decoration: none; } #set svg { width: 28px; } #set[aria-current] { display: none; }
+.card, .group { background: var(--card); border-radius: 26px; box-shadow: 0 6px 22px var(--shade); }
+
+/* ---------- things to press ---------- */
+.btn { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 18px; border: 0; border-radius: 18px; font-weight: 700; line-height: 1.25; text-align: center; text-decoration: none; cursor: pointer; touch-action: manipulation; color: var(--blue); background: var(--field); box-shadow: inset 0 0 0 2px var(--line); }
+.btn:is(.main, :active, [aria-pressed=true]) { background: #3a58a6; color: #fff; box-shadow: none; } .btn.line { background: none; box-shadow: inset 0 0 0 2px var(--edge); color: var(--ink); } .btn.red { color: var(--red); } .btn:disabled { opacity: .6; }
+input:not([type=radio], [type=checkbox]) { width: 100%; min-width: 0; min-height: 60px; padding: 0 16px; border: 2px solid var(--edge); border-radius: 18px; background: var(--field); }
+.tick { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 12px 16px; border: 2px solid var(--line); border-radius: 18px; background: var(--field); cursor: pointer; } .tick:has(:checked) { border-color: var(--blue); } .tick input { flex: none; width: 28px; height: 28px; accent-color: var(--blue); }
+
+/* ---------- the big card: the answer, the pulse and the numbers ---------- */
+.hero { position: relative; overflow: hidden; margin: 10px 0 20px; padding: 26px 24px; border-radius: 30px; background: var(--tone); color: var(--on); box-shadow: 0 10px 26px var(--shade); display: grid; grid-template-columns: 1fr auto; gap: 12px 14px; align-items: center; }
+.hero > * { grid-column: 1 / -1; } .hero > #count { grid-area: 1 / 2; } #count + div { grid-area: 1 / 1; } .hero > :empty { display: none !important; }
+#say { font-size: clamp(2rem, 10.5vw, 2.75rem); line-height: 1.08; } #act, #hush { display: grid; gap: 12px; } .ask { font-size: 1.3rem; } #sent, .ask { font-weight: 750; }
+.hero .btn { background: var(--on); color: var(--tone); box-shadow: none; min-height: 68px; } .hero .line { background: none; color: var(--on); box-shadow: inset 0 0 0 2px; }
+body:not([data-page=now], [data-page=helper], .urgent) .hero, body:not([data-page=now]) #read { display: none; }
+#count { position: relative; width: 100px; height: 100px; display: grid; place-items: center; } #count svg { position: absolute; inset: 0; } #count b { font-size: 2rem; }
+circle { fill: none; stroke: currentColor; stroke-width: 10; opacity: .2; } circle + circle { opacity: 1; }
+#read { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 20px; } #wave, #soft { grid-column: 1 / -1; } #wave { display: block; width: calc(100% + 48px); height: 84px; margin: 0 -24px 6px; } #soft:empty { display: none; }
+#read h3 { display: flex; align-items: center; gap: 8px; font-weight: 600; } .num { min-height: 5.2rem; } .num b { display: block; font-size: 3.7rem; line-height: 1.05; } .soft .num b { font-weight: 400; } #read progress { accent-color: var(--on); }
+#beat { width: 24px; animation: beat 1s infinite; } #beat path { fill: currentColor; } @keyframes beat { 0%, 45%, to { transform: none; } 12% { transform: scale(1.28); } }
+
+/* ---------- Now ---------- */
+body:not([data-page=now]) main { margin-top: 14px; } main > div { display: flex; flex-direction: column; gap: 20px; } .card { padding: 20px; }
+#ring { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; } #ring div { flex: 1 1 200px; } #ring.warn { background: var(--warn); } .warn i { border-color: currentColor; }
+.log p { padding: 12px 0; } .log p[class] { position: relative; padding-left: 28px; } .log p + p { border-top: 1px solid var(--line); } .log p[class]::before { content: ""; position: absolute; left: 0; top: 18px; width: 14px; height: 14px; border-radius: 50%; border: 3px solid var(--edge); } .log p.told::before { background: #d0242f; border-color: #d0242f; } .log p.asked::before { background: #f4b93f; border-color: #a26f00; } 
+
+/* ---------- History ---------- */
+.pick2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 22px; background: var(--card); box-shadow: 0 3px 12px var(--shade); } .pick2 .btn:not([aria-pressed=true]) { background: none; box-shadow: none; }
+.charts { display: grid; gap: 20px; } .charts > * { min-width: 0; } .charts svg { display: block; margin-top: 10px; } text { fill: var(--ink2); font-size: 16px; }
+.grid path { stroke: var(--line); stroke-width: 1; } .line { stroke-width: 3; } .hr { color: var(--coral); } .spo2 { color: var(--blue); } svg .band { fill: currentColor; stroke: none; opacity: .16; } .hint { color: var(--ink2); } #log h3 { margin-top: 20px; }
+
+/* ---------- Setup ---------- */
+.group { padding: 0 18px; } .step + .step { border-top: 1px solid var(--line); } .step[open] { padding-bottom: 22px; }
+summary { display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 10px 0; cursor: pointer; list-style: none; } summary::-webkit-details-marker { display: none; } summary span { flex: 1; min-width: 0; } small { display: block; font-weight: 400; margin-top: 2px; font-size: 1rem; line-height: 1.3; color: var(--ink2); }
+summary::after { content: ""; flex: none; width: 11px; height: 11px; margin: 0 6px 0 auto; border: solid var(--edge); border-width: 0 3px 3px 0; transform: rotate(45deg); } [open] > summary::after { transform: rotate(225deg); }
+form, .body, .body li, fieldset, #fam, #me, #wifi, #tg { display: grid; gap: 12px; } form > :is(label, fieldset, .main):not(:first-child) { margin-top: 14px; } legend { margin-bottom: 12px; }
+.body ol { display: grid; gap: 30px; counter-reset: n; } h3::before { counter-increment: n; } ol h3::before { content: counter(n) ". "; } .row { display: flex; gap: 10px; } .row .btn { width: auto; }
+.pick { justify-content: space-between; text-align: left; color: var(--ink); } .pick span { min-width: 0; } .pick svg { flex: none; width: 30px; } .pick path { stroke-width: 4; } .off { opacity: .25; }
+.body details { border: 2px solid var(--line); border-radius: 18px; padding: 0 14px; } .body details[open] { padding-bottom: 14px; } .body details p { margin-top: 12px; }
+.code { padding: 16px 12px; border-radius: 18px; background: var(--bg); font-size: 1.25rem; font-weight: 750; text-align: center; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; } #oks { display: grid; gap: 14px; } #oks:empty { display: none; } #oks li { display: flex; align-items: center; gap: 14px; } #oks b { display: block; }
+#demo details { margin-top: 8px; border-radius: 20px; padding: 0 16px; background: var(--ink); color: var(--bg); } #demo div { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-bottom: 16px; }
+
+/* ---------- the bottom bar. Its raised red button does the same as the red button on the watch ---------- */
+#tabs { position: fixed; z-index: 5; inset: auto 0 0; display: flex; gap: 104px; padding: 0 8px env(safe-area-inset-bottom); background: var(--card); border-radius: 28px 28px 0 0; box-shadow: 0 -4px 18px var(--shade); }
+#tabs a { flex: 1; min-height: 78px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-weight: 700; color: var(--ink2); text-decoration: none; } #tabs svg { width: 32px; height: 32px; } #tabs [aria-current] { color: var(--blue); }
+.help, #h-go .btn { min-height: 88px; font-size: 1.4rem; } .help { background: #b3141e; color: #fff; box-shadow: none; } .sheet { display: grid; gap: 14px; } .helpbox > p:not(:empty) { padding: 14px 18px; margin-bottom: 14px; border-radius: 20px; background: var(--ink); color: var(--bg); }
+#help { position: fixed; z-index: 6; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); translate: -50%; } #help:not(.open) .help { width: 92px; height: 92px; padding: 0; border-radius: 50%; font-size: 1.25rem; box-shadow: 0 0 0 6px var(--card), 0 8px 18px 4px var(--shade); }
+#help > p { position: absolute; bottom: 100%; left: 50%; translate: -50%; width: min(92vw, 480px); }
+#help.open { inset: 0; translate: none; display: flex; align-items: flex-end; justify-content: center; background: rgba(12, 17, 34, .62); } .open .sheet { width: 100%; max-width: 640px; padding: 26px 20px calc(24px + env(safe-area-inset-bottom)); border-radius: 30px 30px 0 0; background: var(--card); text-align: center; } .open h2 { font-size: 1.7rem; }
+
+/* ---------- helper screen ---------- */
+[data-page=helper] :is(#tabs, #help, .top) { display: none; } [data-page=helper] .hero { display: block; text-align: center; padding: 40px 22px; } [data-page=helper] #count { margin: 0 auto 14px; } [data-page=helper] #say { font-size: clamp(2.3rem, 12vw, 3.2rem); line-height: 1.25; } [data-page=helper] #why { margin-top: 12px; font-size: 1.2rem; }
+#h-go:empty { display: none; } .langs { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; } .langs .btn { width: auto; }
+
+/* ---------- wide screens: the answer on the left, the details on the right ---------- */
+@media (min-width: 900px) {
+  body:is([data-page=now], [data-page=history]) { max-width: 1080px; } [data-page=now] { display: grid; grid-template-columns: 1.1fr 1fr; gap: 0 32px; align-content: start; } [data-page=now] #say { font-size: 3.4rem; } [data-page=now] main { padding-top: 70px; }
+  .charts { grid-template-columns: 1fr 1fr; } #tabs { width: 480px; margin: 0 auto 18px; border-radius: 34px; } #help:not(.open) { bottom: 32px; } .open .sheet { margin: auto; max-width: 480px; border-radius: 30px; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
