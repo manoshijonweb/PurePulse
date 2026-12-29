@@ -1,5 +1,7 @@
 # made by the Arduino IDE
 build/
+# the public key of your own watch, made by tools/push.py
+update_key.h
 # only on this computer
 .claude/
 __pycache__/

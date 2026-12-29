@@ -73,6 +73,8 @@ There is ONE list of people. No first and second group any more.
 `[{"t":1798110000,"kind":"fall","how":"answered","who":"Sara","told":10,"sent":11,"end":50,"hr":0,"spo2":0}]`
 told, sent, end: seconds after t, 0 = did not happen. how: open, pressed (before anyone was told), up (got up), answered (who), wearer (pressed after the family was told), recovered, restart.
 kind is a reason from above, or one of these without an ending: boot, finger_off, low_battery, phone_ok (who tapped their name in a test).
+### GET /api/update
+`{"on":true,"version":"33787f25","trial":false,"room":1572864,"code":"..."}`   on: the watch knows a key. trial: a new program has not proved itself yet. code: counts once, for the signature
 ### GET /api/history    binary, 12 bytes for each 10 minutes, oldest first, at most 1008
 uint32 t (little endian), then bytes: hr, hrMin, hrMax, spo2 x 2, spo2Min x 2, clean (percent of the time with a clear reading), state (0 OK, 1 concern, 2 can't measure, 3 alert, 4 unknown), spare
 ### GET /api/scan
@@ -89,4 +91,6 @@ uint32 t (little endian), then bytes: hr, hrMin, hrMax, spo2 x 2, spo2Min x 2, c
 | /api/buzz | {} | short test of buzzer and motor |
 | /api/demo | {"play":"normal"} | also moving, off, low, fall, sos, stop |
 | /api/press | {} | demo only: presses the watch's button |
+| /api/update | {"size","sha","sign"} | permission for a new program, valid for 30 s. sign: ECDSA signature (base64) of "code:size:sha" with the owner's key |
+| /api/program | the program itself | needs the permission. The watch then restarts with it |
 | /api/clear | {} | deletes everything saved except the WiFi details and the address |

@@ -11,6 +11,8 @@ struct Synth {
 
   Synth() { for(int i = 0; i < 64; i++) { float p = i / 64.0f; shape[i] = bump(p, 0.22f, 0.085f) + 0.38f * bump(p, 0.52f, 0.11f); } }
 
+  void tumble() { fall = n < 200 ? (int)n - 200 : 1; }             // first 2 s upright, or the watch cannot see that the arm turned
+
   // The next hundredth of a second
   void next() {
     n++;
@@ -22,7 +24,8 @@ struct Synth {
     ir  = finger ? 120000 * (1 - 0.015f * p + breath + jolt + 0.0004f * noise()) : 900 + 50 * noise();
     red = finger ? 95000 * (1 - 0.015f * R * p + breath + jolt * 1.2f + 0.0004f * noise()) : 700 + 50 * noise();
     x = 0.01f * noise() + shake * 0.6f * sinf(n * 0.171f); y = 0.01f * noise() + shake * 0.4f * sinf(n * 0.093f); z = 1 + 0.01f * noise(); gx = 1 + noise() + shake * 120 * sinf(n * 0.171f);
-    if(fall) {                                     // 0.35 s of falling, a hard landing, then lying on one side
+    if(fall < 0) { if(!++fall) fall = 1; }
+    else if(fall) {                                     // 0.35 s of falling, a hard landing, then lying on one side
       if(fall < 35)      { x *= 0.2f; y *= 0.2f; z = 0.5f; }
       else if(fall < 40) { z = 3.6f; }
       else               { x = 1 + 0.01f * noise(); z = 0.01f * noise(); }

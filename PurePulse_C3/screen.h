@@ -23,6 +23,7 @@ struct Screen {
     if(a.asking())                                      question(c, ms);
     else if(c.holding())                                holding(c.holding());
     else if(a.open)                                     calling(c, ms);
+    else if(c.updating)                                 updating(ms);
     else if(a.how == H_ANSWERED && ended < 900 && !view) coming(a.who);
     else if((a.how == H_PRESSED || a.how == H_WEARER || a.how == H_UP) && ended < 4) fine();
     else if(ms < 2000)                                  hello(ms);
@@ -58,6 +59,8 @@ private:
     arrow(2 + (ms / 250 % 2) * 3, 114); text(SMALL, "Press", 27, 104); text(SMALL, "if OK", 27, 118);
     if(ms / 500 % 2) invert();
   }
+
+  void updating(uint32_t ms) { center(MEDIUM, "New", 20); center(MEDIUM, "program", 38); for(int i = 0; i < 3; i++) box(14 + i * 14, 66, 8, 8, (int)(ms / 400 % 4) > i); center(SMALL, "Do not", 92); center(SMALL, "turn off", 106); }
 
   void holding(int percent) {
     center(MEDIUM, "Calling", 6); center(MEDIUM, "for help", 24);

@@ -26,6 +26,7 @@ struct Core final : Guard::Listener {
   int  online = 0;                                 // 0 no home WiFi saved, 1 not connected, 2 no internet, 3 online
   std::string why, address, wifiName;              // why it cannot connect, the address on the home WiFi, the name of the own WiFi
   std::vector<Spot> spots; bool scanning = false; uint32_t scannedAt = 0;                // scanning: a page is waiting for a search
+  bool     updating = false;                       // a new program is coming over the WiFi
   uint32_t lastAsked = 0;                          // when a page last asked for news, in ms
   uint32_t setupAt = 0;                             // when Setup was last open, in ms
 
@@ -331,7 +332,7 @@ private:
   }
   void play(const std::string& s) {
     scenario = s;
-    synth.shake = s == "moving" ? 1 : 0; synth.finger = s != "off"; synth.spo2 = 97; synth.hr = 74; synth.fall = s == "fall" ? 1 : 0;
+    synth.shake = s == "moving" ? 1 : 0; synth.finger = s != "off"; synth.spo2 = 97; synth.hr = 74; synth.fall = 0; if(s == "fall") synth.tumble();
     if(s == "sos") guard.sos("");
   }
   void stopDemo() {

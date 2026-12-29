@@ -68,6 +68,21 @@ The display stands upright, with its pins toward the hand, as in [the drawing](i
 3. In Tools, choose board **ESP32C3 Dev Module**, USB CDC On Boot **Enabled**, Partition Scheme **Huge APP (3MB No OTA/1MB SPIFFS)**.
 4. Choose the port and press Upload. If no port appears, hold BOOT while plugging in the cable.
 
+## Upload over the WiFi
+
+After the first time the cable is not needed any more. The watch and the computer must be on the same WiFi. The computer needs Python and [Git for Windows](https://git-scm.com) (for `openssl`).
+
+1. Once: run `py tools/push.py`. It makes your key. Then upload once with the cable, as above, so that the watch knows the key.
+2. From then on: run `py tools/push.py` after every change. It builds the program, sends it and says if it works.
+
+- **Only you can do this.** The watch takes only programs signed with your key, `.purepulse/update-key.pem` in your user folder. Keep it secret and keep a copy. Without it you need the cable again.
+- **A bad program does not stay.** The watch keeps the old one as a spare. It goes back to it if the new one crashes, or does not reach the internet within 3 minutes. It cannot notice other mistakes, so run the tests first.
+- **Help comes first.** The watch refuses a new program while an alert is open, and stops the upload if someone falls.
+- It takes about 40 seconds after building. For about 5 seconds of that the watch restarts and notices no falls.
+- The program may be up to 1536 KB. It now has about 1475 KB.
+
+If `purepulse.local` is not found, use the address on the display (press the button twice): in PowerShell `$env:PUREPULSE = "192.168.1.23"`, then run the tool again.
+
 ## The display
 
 | Press the button | You see |

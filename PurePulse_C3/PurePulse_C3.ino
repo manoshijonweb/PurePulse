@@ -32,6 +32,7 @@
 #include "core.h"
 #include "drivers.h"
 #include "net.h"
+#include "update.h"
 #include "screen.h"
 #include "web_page.h"
 
@@ -39,7 +40,10 @@ Core core;                                         // only touch it while holdin
 Screen screen;                                     // the same
 SemaphoreHandle_t coreLock;
 volatile uint32_t slowest = 0;                     // longest time between two looks at the sensors, in ms
-RTC_NOINIT_ATTR uint32_t hung;                     // which step of the network side never ended, kept through the restart
+RTC_NOINIT_ATTR uint32_t left;                     // why the program itself starts the watch again, kept through the restart
+enum { HANG_WIFI = 1, HANG_SEARCH, HANG_MESSAGE, NEW_PROGRAM, NEW_WITHOUT_MOTION, WENT_BACK };
+void startAgain(uint32_t why) { left = 0x48554E00 | why; esp_restart(); }
+Updater updater;
 struct Hold { Hold() { xSemaphoreTake(coreLock, portMAX_DELAY); } ~Hold() { xSemaphoreGive(coreLock); } };
 
 // ---------------- STORAGE ----------------
@@ -79,7 +83,7 @@ void sensorTask(void*) {
     uint32_t now = millis();
     if(now - before > slowest) slowest = now - before;
     before = now;
-    if((int32_t)(now - netAlive) > 60000) { hung = 0x48554E00 | netStep; esp_restart(); }         // it hangs, so no message could leave. An open alert goes on after the start
+    if((int32_t)(now - netAlive) > 60000) startAgain(netStep);         // it hangs, so no message could leave. An open alert goes on after the start
 
     if(now - lastTry > 3000) {                     // a loose wire may be back
       lastTry = now;
@@ -112,6 +116,8 @@ void sensorTask(void*) {
 
 // ---------------- WEB SERVER ----------------
 esp_err_t refuse(httpd_req_t* req, const char* status, const char* why) { httpd_resp_set_status(req, status); httpd_resp_set_type(req, "application/json"); return httpd_resp_sendstr(req, (String("{\"error\":\"") + why + "\"}").c_str()); }
+
+bool needed() { Hold hold; return core.guard.alert.open || core.holding() > 0; }       // no time for a new program
 
 esp_err_t onRequest(httpd_req_t* req) {
   char path[48], query[64] = "", host[64] = "";
@@ -148,10 +154,23 @@ esp_err_t onRequest(httpd_req_t* req) {
   if(post) {
     // Another website open on the same phone cannot send this header
     if(httpd_req_get_hdr_value_len(req, "X-PurePulse") == 0) return refuse(req, "403 Forbidden", "open the page from the watch");
+    if(!strcmp(path, "/api/program")) {
+      { Hold hold; core.updating = true; core.wake(); }
+      const char* bad = updater.take(req, body, sizeof(body) - 1, needed);
+      { Hold hold; core.updating = !bad; }
+      if(!bad) { httpd_resp_set_type(req, "application/json"); return httpd_resp_sendstr(req, "{\"ok\":true}"); }
+      refuse(req, "409 Conflict", bad); return ESP_FAIL;                   // the rest of it is not wanted
+    }
     if(req->content_len > sizeof(body) - 1) return refuse(req, "413 Content Too Large", "too long");
     while(got < req->content_len) { int k = httpd_req_recv(req, body + got, req->content_len - got); if(k <= 0) return ESP_FAIL; got += k; }
   }
   body[got] = 0;
+  if(!strcmp(path, "/api/update")) {
+    httpd_resp_set_type(req, "application/json"); httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    if(!post) return httpd_resp_sendstr(req, updater.about().c_str());
+    const char* bad = needed() ? "somebody may need help right now" : updater.permit(body);
+    return bad ? refuse(req, "409 Conflict", bad) : httpd_resp_sendstr(req, "{\"ok\":true}");
+  }
   try {
     Reply r;
     { Hold hold; r = core.handle(post ? "POST" : "GET", path, query, body); }
@@ -242,13 +261,17 @@ void netTask(void*) {
 // ---------------- START ----------------
 void drawCode(esp_qrcode_handle_t q) { if(esp_qrcode_get_size(q) == 29) for(int y = 0; y < 29; y++) { screen.code[y] = 0; for(int x = 0; x < 29; x++) if(esp_qrcode_get_module(q, x, y)) screen.code[y] |= 1u << x; } }
 
+bool blind = false;                                // the movement sensor did not answer before the update either
+
 // For the list of events (/api/log), to find out later what went wrong
 const char* whyStarted() {
-  uint32_t h = hung; hung = 0;
+  static const char* const WHY[] = {"restarted", "WiFi hung", "internet check hung", "message hung", "new program", "new program", "new program failed"};
+  uint32_t h = left; left = 0; bool ours = (h & ~0xFFu) == 0x48554E00 && (h & 255) <= WENT_BACK;
+  blind = ours && (h & 255) == NEW_WITHOUT_MOTION;
   switch(esp_reset_reason()) {
     case ESP_RST_POWERON:  return "switched on";
     case ESP_RST_BROWNOUT: return "battery too weak";
-    case ESP_RST_SW:       return (h & ~0xFFu) != 0x48554E00 ? "restarted" : (h & 255) == 1 ? "WiFi hung" : (h & 255) == 2 ? "internet check hung" : "message hung";
+    case ESP_RST_SW:       return WHY[ours ? h & 255 : 0];
     case ESP_RST_PANIC: case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT: return "program error";
     default:               return "reset by USB";
   }
@@ -260,6 +283,7 @@ void setup() {
   Serial.begin(115200);
   Serial.setTxTimeoutMs(0);                        // do not wait for a computer that is not there
   coreLock = xSemaphoreCreateMutex();
+  updater.begin();
   if(!LittleFS.begin(true)) Serial.println("Storage failed: nothing will be saved");
 
   // The sensors first: falls are watched from the first second
@@ -317,6 +341,12 @@ void loop() {
       if(!(s.append ? flashDisk.append(s.name, s.data.data(), s.data.size()) : flashDisk.save(s.name, s.data.data(), s.data.size()))) Serial.printf("Could not save %s\n", s.name);
     }
   } catch(const std::bad_alloc&) {}                // memory is short for a moment: later
+
+  // A new program is ready: start it, but never in the middle of an alert. After the start it must prove itself
+  uint32_t ms = millis(); bool online, moves; { Hold hold; online = core.online == 3; moves = core.hasMotion; }
+  if(updater.doneAt && ms - updater.doneAt > 1000 && !needed()) startAgain(moves ? NEW_PROGRAM : NEW_WITHOUT_MOTION);
+  if(updater.trial && ms > 20000 && online && (moves || blind)) { updater.good(); Serial.println("The new program works"); }
+  if(updater.trial && ms > 180000) { left = 0x48554E00 | WENT_BACK; esp_ota_mark_app_invalid_rollback_and_reboot(); }
 
   if(++turns < 20) return;                         // the rest every 5 seconds
   turns = 0;
