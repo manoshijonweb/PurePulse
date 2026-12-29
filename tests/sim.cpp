@@ -38,7 +38,7 @@ int main() {
       char k[16]; float v = 0; sscanf(rest.c_str(), "%15s %f", k, &v); std::string n = k; Core& c = b->c;
       if(n == "hr") s.hr = v; if(n == "spo2") s.spo2 = v; if(n == "finger") s.finger = v; if(n == "shake") s.shake = v; if(n == "fall") { if(!v && s.fall) c.guard.gotUp(); s.fall = v; }
       if(n == "light") light = v; if(n == "motion") motion = v; if(n == "screen") screen = v; if(n == "battery") battery = v; if(n == "button") button = v;
-      if(n == "internet") b->net.up = v; if(n == "restart") start();
+      if(n == "internet") b->net.up = v; if(n == "limit") b->net.limit = v; if(n == "restart") start();
       if(n == "tap" && v < c.mail.people.size()) b->net.tap((c.guard.alert.told && c.guard.alert.open ? "go " + std::to_string(c.guard.alert.id) + " " : "ok ") + c.mail.people[(int)v].name);
     }
     if(word == "GET" || word == "POST") {

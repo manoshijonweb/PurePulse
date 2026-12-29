@@ -128,11 +128,11 @@ void demo() {
 
 void family() {
   { // repeats until somebody answers, and the answer replaces the alarm
-    Board b; b.connect(); b.run(2); CHECK(b.net.pushes.size() == 1 && b.net.pushes[0].later == "40m" && b.net.pushes[0].chain == "silent", "no message for a silent watch"); CHECK(!b.c.ready(), "nobody has shown that a phone rings");
+    Board b; b.connect(); b.run(2); CHECK(b.net.pushes.size() == 1 && b.net.pushes[0].later == "2h" && b.net.pushes[0].chain == "silent", "no message for a silent watch"); CHECK(!b.c.ready(), "nobody has shown that a phone rings");
     b.post("/api/sos", "{\"who\":\"Rosa\"}"); b.run(1); CHECK(b.net.loud() == 1 && b.net.last("alert").text.find("Rosa asked for help") != std::string::npos, "SOS from the page: %s", b.net.last("alert").text.c_str()); CHECK(b.last()->sent > 0 && !b.live("\"sent\":0"), "the page does not learn that it was sent");
     b.run(299); CHECK(b.net.loud() == 6 && b.net.last("alert").text.find("Nobody has answered yet") == 0, "repeats in 5 minutes: %d", b.net.loud()); b.run(3300); CHECK(b.net.loud() >= 14 && b.net.loud() <= 16, "repeats in an hour: %d", b.net.loud());
     for(auto& m : b.net.pushes) CHECK(m.chain == "alert-1" || m.chain == "silent", "chain %s", m.chain.c_str());
-    CHECK(b.net.last("silent").ms > b.ms - 1000000, "a long alert makes the watch look silent"); int asked = b.net.asked; b.run(600); CHECK(b.net.asked - asked < 600 / 5, "too many requests: %d in 10 minutes", b.net.asked - asked);
+    CHECK(b.ms - b.net.last("silent").ms < 3700000, "a long alert makes the watch look silent"); int asked = b.net.asked; b.run(600); CHECK(b.net.asked - asked < 600 / 5, "too many requests: %d in 10 minutes", b.net.asked - asked);
     b.net.tap("go 9 Omar"); b.run(8); CHECK(ALERT.open, "an answer to another alert"); b.net.tap("go 1 Sara"); b.run(8); CHECK(!ALERT.open && b.last()->how == H_ANSWERED, "answer lost");
     CHECK(b.net.last("alert").title == "Sara is going to Mum" && b.net.last("alert").priority == 3 && b.net.last("alert").buttons.empty(), "the others do not hear it: %s", b.net.last("alert").title.c_str());
     size_t n = b.net.pushes.size(); b.run(600); CHECK(b.net.pushes.size() - n <= 1, "goes on after the answer"); CHECK(b.net.host.empty(), "the line stays open"); }
@@ -141,7 +141,7 @@ void family() {
     b.net.up = false; b.hold(200); b.run(50); b.net.up = true; b.run(32); CHECK(b.net.last("alert").title.find("pressed") != std::string::npos && b.net.loud() == 1, "old news after new news"); }
   { // ntfy does not like something, or has too much to do
     Board b; b.connect(); b.net.picky = true; b.hold(2200); b.run(5); CHECK(b.net.loud() == 1 && b.net.last("alert").buttons.empty(), "no plain message instead"); }
-  { Board b; b.connect(); b.net.limit = true; b.hold(2200); b.run(60); b.net.limit = false; int asked = b.net.asked; b.run(10); CHECK(b.net.loud() == 1 && asked < 60, "after 'too many requests': %d, %d", b.net.loud(), asked); }
+  { Board b; b.connect(); b.net.burst = true; b.hold(2200); b.run(60); b.net.burst = false; int asked = b.net.asked; b.run(10); CHECK(b.net.loud() == 1 && asked < 60, "after 'too many requests': %d, %d", b.net.loud(), asked); }
   { // a test proves which phones ring. Six people need two messages.
     Board b; b.connect(); b.post("/api/settings", "{\"people\":[{\"name\":\"Sara\"},{\"name\":\"Omar\"},{\"name\":\"Ali\"},{\"name\":\"Mia\"}]}"); b.c.online = 2; CHECK(b.post("/api/test") == 409, "test without internet"); b.c.online = 3; CHECK(b.post("/api/test") == 200 && b.post("/api/test") == 409, "test"); b.run(1);
     CHECK(b.live("\"test\":2") && b.net.last("test-0").buttons.size() == 3 && b.net.last("test-1").buttons.size() == 1, "test messages"); b.net.tap("ok sara"); b.run(5); CHECK(b.c.ready() == 1 && b.c.mail.people[0].ok > REAL_TIME, "the tap did not count"); b.c.flush(); Board again(b.disk); CHECK(again.c.ready() == 1, "forgotten after a restart");
@@ -150,8 +150,8 @@ void family() {
   { // nobody told the time yet: help comes first
     Board b; b.post("/api/wifi", "{\"ssid\":\"Home\",\"pass\":\"12345678\"}"); b.online = true; b.c.online = 3; b.run(1); b.hold(2200); b.run(1); CHECK(b.net.loud() == 1 && b.net.last("alert").text.find(":") == std::string::npos, "no message without a clock: %s", b.net.last("alert").text.c_str()); b.post("/api/time", "{\"t\":1798117000,\"zone\":0}"); b.run(61); CHECK(b.net.last("alert").text.find(" at 12:5") != std::string::npos, "%s", b.net.last("alert").text.c_str()); }
   { // silent watch, and back again
-    Board b; b.connect(); b.run(1900); int n = 0; for(auto& m : b.net.pushes) n += m.later == "40m"; CHECK(n == 2, "refreshed %d times in half an hour", n); b.post("/api/settings", "{\"silent\":false}"); b.run(2); CHECK(b.net.cancelled == 1, "not cancelled");
-    b.post("/api/settings", "{\"silent\":true}"); b.run(2); b.net.up = false; b.run(3000); b.net.up = true; b.run(35); bool back = false; for(auto& m : b.net.pushes) back |= m.title.find("on again") != std::string::npos; CHECK(back, "the family still thinks that the watch is silent"); }
+    Board b; b.connect(); b.run(3700); int n = 0; for(auto& m : b.net.pushes) n += m.later == "2h"; CHECK(n == 2, "refreshed %d times in an hour", n); b.post("/api/settings", "{\"silent\":false}"); b.run(2); CHECK(b.net.cancelled == 1, "not cancelled");
+    b.post("/api/settings", "{\"silent\":true}"); b.run(2); b.net.up = false; b.run(7300); b.net.up = true; b.run(35); bool back = false; for(auto& m : b.net.pushes) back |= m.title.find("on again") != std::string::npos; CHECK(back, "the family still thinks that the watch is silent"); }
   { // urgent: again after 20 and 40 seconds, then every minute. A mild reading: every minute
     Board b; b.connect(); b.run(1); b.hold(2200); b.run(15); CHECK(b.net.loud() == 1, "too often: %d", b.net.loud()); b.run(30); CHECK(b.net.loud() == 3, "not again after 20 and 40 seconds: %d", b.net.loud()); b.run(45); CHECK(b.net.loud() == 3, "too often: %d", b.net.loud()); b.run(15); CHECK(b.net.loud() == 4, "not again after a minute: %d", b.net.loud()); }
   { Board b; b.connect(); b.run(15); b.s.spo2 = 89; for(int i = 0; i < 900 && !ALERT.told; i++) b.run(0.1f); CHECK(ALERT.told && isReading(ALERT.kind) && !isFloor(ALERT.kind), "no mild alert"); b.run(50); CHECK(b.net.loud() == 1, "a mild reading rings too often: %d", b.net.loud()); b.run(15); CHECK(b.net.loud() == 2, "a mild reading is not repeated: %d", b.net.loud()); }
@@ -169,6 +169,14 @@ void review() {
   { // oxygen that goes up and down around the limit all night
     Board b; b.connect(); b.run(15); for(int i = 0; i < 40; i++) { b.s.spo2 = 90; b.run(60); b.s.spo2 = 96; b.run(90); } CHECK(b.net.pushes.size() < 25, "%d messages in 100 minutes", (int)b.net.pushes.size()); CHECK(b.told() >= 2, "it stays quiet for ever: %d", b.told()); }
   { Board b; b.connect(); b.run(2); b.net.limit = true; b.post("/api/test"); b.run(3); for(int i = 0; i < 4; i++) { b.post("/api/settings", i % 2 ? "{\"silent\":true}" : "{\"silent\":false}"); b.run(20); } b.net.limit = false; uint32_t t = b.ms; b.hold(2200); b.run(1); CHECK(b.net.loud() == 1 && b.net.last("alert").ms - t < 2500, "a new alert waits because of an old failure"); }
+  { // the free messages of the day are used up: say it at once, do not hammer, and go on as soon as there are new ones
+    Board b; b.connect(); b.run(2); b.c.take({Found::PHONE_OK, 0, "Sara"}); CHECK(!b.c.full, "full too early"); b.net.limit = true; b.run(910); CHECK(b.c.full == 1798160400 && b.live("\"full\":1798160400"), "not noticed without an alert");
+    CHECK(b.post("/api/test") == 409, "a test without messages"); int n = b.net.asked; b.run(7200); CHECK(b.net.asked - n < 100, "hammers: %d in 2 hours", b.net.asked - n);
+    b.net.limit = false; b.run(610); CHECK(!b.c.full, "still full"); CHECK(b.net.last("silent").ms > b.ms - 700000, "the silent message was not renewed");
+    b.net.limit = true; b.hold(2200); b.run(2); CHECK(ALERT.told && b.c.full && !b.c.sentAt, "an alert does not notice it"); n = b.net.asked; b.run(600); CHECK(b.net.asked - n < 60, "hammers in an alert: %d", b.net.asked - n);
+    b.net.limit = false; b.run(62); CHECK(b.c.sentAt && !b.c.full, "the alert does not go on"); }
+  { // a short restart is no news for the family
+    MemoryDisk disk; { Board b(disk); b.connect(); b.run(4000); b.c.flush(); } Board c(disk, 2); c.connect(); c.run(5); for(auto& m : c.net.pushes) CHECK(m.title.find("on again") == std::string::npos, "on again after a short restart"); }
   { Board b; b.connect(); b.run(2); b.net.picky = true; b.post("/api/test"); b.run(5); b.net.picky = false; b.hold(2200); b.run(3); CHECK(b.net.last("alert").buttons.size() == 2, "no buttons after one refused message"); }
 }
 
@@ -188,7 +196,7 @@ void screens() {
   { Board b; b.connect(); b.c.battery = 100; b.run(3); look(b, "measuring"); b.run(12); look(b, "readings"); for(int hr : {40, 99, 100, 199}) { b.c.ppg.now.hr = hr; b.c.ppg.now.spo2 = hr == 199 ? 100 : 70; look(b, "large numbers"); } b.run(1); b.hold(200); b.run(1); look(b, "clock"); b.hold(200); b.c.address = "192.168.100.254"; look(b, "about"); b.s.shake = 1; b.run(20); look(b, "moving"); }
   { Board b; b.connect(); b.c.battery = 7; b.s.finger = false; for(int h = 0; h < 24; h++) { b.post("/api/time", ("{\"t\":" + std::to_string(1798117000 + h * 3600 * 25) + ",\"zone\":" + std::to_string(h * 60 - 700) + "}").c_str()); b.run(0.1f); look(b, "clock"); } }
   { Board b; b.connect(); b.run(15); b.s.fall = 1; for(int i = 0; i < 24; i++) { b.run(0.5f); look(b, "fall"); } b.c.sentAt = 0; b.c.online = 1; look(b, "nobody reached"); }
-  { Board b; b.connect(); b.c.updating = true; b.run(1); for(int i = 0; i < 4; i++) look(b, "new program", 5000 + i * 400); std::string before((char*)s.bits, 1024); b.c.updating = false; b.hold(2300); look(b, "alert"); std::string alert((char*)s.bits, 1024); b.c.updating = true; look(b, "an alert during an update"); CHECK(ALERT.open && before != alert && alert == std::string((char*)s.bits, 1024), "the update hides the alert"); }
+  { Board b; b.connect(); b.c.full = 1; b.c.updating = false; b.c.take({Found::PHONE_OK, 0, "Sara"}); look(b, "no messages left"); b.c.full = 0; b.c.updating = true; b.run(1); for(int i = 0; i < 4; i++) look(b, "new program", 5000 + i * 400); std::string before((char*)s.bits, 1024); b.c.updating = false; b.hold(2300); look(b, "alert"); std::string alert((char*)s.bits, 1024); b.c.updating = true; look(b, "an alert during an update"); CHECK(ALERT.open && before != alert && alert == std::string((char*)s.bits, 1024), "the update hides the alert"); }
   { // The clock says in words why no phone would ring. Nothing else may look like "all is well"
     Board b; b.connect(); b.c.battery = -1; b.s.finger = false; b.run(3); auto top = [&](uint32_t ms) { look(b, "clock with words", ms); std::string t; for(int y = 0; y < 15; y++) for(int x = 0; x < 64; x++) t += s.dot(x, y) ? '#' : '.'; return t; };
     std::string none = top(90000); b.c.online = 2; std::string net = top(90000); b.c.online = 1; std::string wifi = top(90000); CHECK(none != net && net != wifi && none != wifi, "the same words for different troubles");
@@ -227,8 +235,8 @@ void rest() {
   { Board b; b.connect(); laid(b); b.hold(2300); b.run(3); CHECK(!b.c.rest && ALERT.kind == R_SOS && ALERT.told && b.net.loud() == 1, "the button does not call for help at rest"); }
   { Board b; b.connect(); laid(b); b.post("/api/sos", "{\"who\":\"Sara\"}"); b.run(1); CHECK(!b.c.rest && ALERT.told, "help from a phone does not wake it"); }
   { Board b; b.connect(); laid(b); b.s.fall = 1; b.run(12); CHECK(!b.c.rest && ALERT.kind == R_FALL && b.told() == 1 && b.net.loud() == 1, "a fall at rest is missed"); b.lie(WAIT * 3, 1, 0, 0); CHECK(!b.c.rest && ALERT.open, "goes dark while help is needed"); }
-  { Board b; b.connect(); b.watched = false; b.s.finger = false; b.lie(3 * 3600, 0, 0, 1); int n = 0; uint32_t was = 0, gap = 0; for(auto& m : b.net.pushes) if(m.later == "40m") { n++; if(was) gap = std::max(gap, m.ms - was); was = m.ms; }
-    CHECK(b.c.rest && n >= 8 && gap < 1500000, "the family would hear that the watch is silent: %d %u", n, gap); }
+  { Board b; b.connect(); b.watched = false; b.s.finger = false; b.lie(9 * 3600, 0, 0, 1); int n = 0; uint32_t was = 0, gap = 0; for(auto& m : b.net.pushes) if(m.later == "2h") { n++; if(was) gap = std::max(gap, m.ms - was); was = m.ms; }
+    CHECK(b.c.rest && n >= 8 && n <= 10 && gap < 4000000, "the family would hear that the watch is silent: %d %u", n, gap); }
   { Board b; b.s.finger = false; b.motion = false; b.run(WAIT * 2); CHECK(!b.c.rest, "rests without a movement sensor"); }
   { Board b; laid(b); b.motion = false; b.run(3); CHECK(!b.c.rest, "stays dark although the movement sensor is gone"); }
   { Board b; b.connect(); b.s.finger = false; for(int i = 0; i < 8; i++) { b.get("/api/settings"); b.lie(100, 0, 0, 1); } CHECK(!b.c.rest, "rests while Setup is open"); }

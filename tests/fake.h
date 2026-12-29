@@ -18,7 +18,7 @@ struct FakeNet : Web {
   struct Message { uint32_t ms; std::string to, title, text, chain, later, click; int priority; std::vector<std::string> buttons, bodies; };
   std::vector<Message> pushes;             // what arrived at the phones
   std::vector<std::string> taps;         // what the phones sent back
-  bool up = true, picky = false, limit = false; uint32_t slow = 0, took = 0;      // slow: how long a failing try takes
+  bool up = true, picky = false, limit = false, burst = false; uint32_t slow = 0, took = 0;      // slow: how long a failing try takes
   int asked = 0, opened = 0, cancelled = 0, tapsRead = 0; uint32_t ms = 0; std::string host;
 
   void tap(const std::string& text) { taps.push_back(text); }
@@ -29,6 +29,7 @@ struct FakeNet : Web {
     if(host != to) { host = to; opened++; }
     JsonDocument d; if(body.size() && deserializeJson(d, body)) return 400;
     if(path == "/v1/health") return 200;
+    if(path == "/v1/account") { answer = limit ? "{\"stats\":{\"messages\":250,\"messages_remaining\":0,\"reset_at\":1798160400}}" : "{\"stats\":{\"messages\":3,\"messages_remaining\":247,\"reset_at\":1798160400}}"; return 200; }
     if(!strcmp(method, "DELETE")) { cancelled++; return 200; }
     size_t since = path.find("since=");
     if(since != std::string::npos) {
@@ -36,7 +37,7 @@ struct FakeNet : Web {
       for(int i = from; i < (int)taps.size(); i++) { JsonDocument m; m["id"] = "x" + std::to_string(i); m["event"] = "message"; m["message"] = taps[i]; std::string s; serializeJson(m, s); answer += s + "\n"; }
       return 200;
     }
-    if(limit) return 429;
+    if(limit || burst) return 429;
     if(picky && (d["actions"].is<JsonArray>() || d["click"].is<const char*>())) return 400;
     Message m = {ms, d["topic"] | "", d["title"] | "", d["message"] | "", d["sequence_id"] | "", d["delay"] | "", d["click"] | "", d["priority"] | 0};
     for(JsonObject a : d["actions"].as<JsonArray>()) { m.buttons.push_back(a["label"]); m.bodies.push_back(a["body"]); }
@@ -68,7 +69,7 @@ struct Board {
     if(mailRev != c.mailRev) { mailRev = c.mailRev; mail = c.mail; }
     net.ms = ms;
     courier.step(mail, c.soon(), ms, c.records.clock.known ? c.records.clock.at(c.up) : 0, net);
-    for(auto& f : courier.found) c.take(f);
+    c.full = courier.full; for(auto& f : courier.found) c.take(f);
     courier.found.clear(); busyTill = ms + net.took; net.took = 0;
   }
   void run(float seconds) { for(int i = 0; i < seconds * 100 - 0.5f; i++) { s.next(); c.light(c.rest ? 0 : s.red, s.ir); if(motion) c.accel(s.x, s.y, s.z, s.gx); tick(); } }

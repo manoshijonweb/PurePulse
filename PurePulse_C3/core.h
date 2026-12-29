@@ -23,6 +23,7 @@ struct Core final : Guard::Listener {
   // Told by the hardware side
   bool hasPpg = false, hasMotion = false, hasScreen = false;
   int  phones = 0, battery = -1;                   // phones on the watch's own WiFi. Battery in percent, -1 = not measured
+  uint32_t full = 0;                               // no messages left today: the date when there are new ones, or 0
   int  online = 0;                                 // 0 no home WiFi saved, 1 not connected, 2 no internet, 3 online
   std::string why, address, wifiName;              // why it cannot connect, the address on the home WiFi, the name of the own WiFi
   std::vector<Spot> spots; bool scanning = false; uint32_t scannedAt = 0;                // scanning: a page is waiting for a search
@@ -65,6 +66,7 @@ struct Core final : Guard::Listener {
     d->remove("events"); d->remove("notes");       // from earlier versions
     records.load(d);
     if(records.slotCount) mail.seen = records.slots[records.slotCount - 1].t + Records::SLOT_SECONDS;
+    if(records.logCount) mail.seen = std::max(mail.seen, (uint32_t)records.log[records.logCount - 1].t);
     guard.alert.id = records.lastId();
     guard.tick(0, up);
     const Record* last = records.alert(records.lastId());
@@ -211,6 +213,7 @@ struct Core final : Guard::Listener {
     if(p == "/api/test") {
       if(demo) return fail(409, "stop the demo first");
       if(online < 3) return fail(409, "the watch has no internet yet");
+      if(full) return fail(409, "today's free messages are used up");
       if(testState == 1) return fail(409, "a test is on its way already");
       testState = 1; mail.test++; mailRev++;
       return ok();
@@ -387,7 +390,7 @@ private:
       JsonObject o = d["last"].to<JsonObject>();
       o["id"] = a.id; o["kind"] = REASON_NAMES[a.kind]; o["t"] = c.at(a.at); o["end"] = c.at(a.ended); o["how"] = HOW_NAMES[a.how]; o["who"] = a.who; o["told"] = a.told > 0;
     }
-    d["net"] = online; d["why"] = why; d["address"] = address; d["ready"] = ready(); d["test"] = testState;
+    d["net"] = online; d["why"] = why; d["address"] = address; d["ready"] = ready(); if(full) d["full"] = full; d["test"] = testState;
     d["light"] = hasPpg || demo; d["motion"] = hasMotion || demo; d["screen"] = hasScreen;
     if(battery >= 0) d["battery"] = battery;
     if(rest) d["rest"] = c.at(up - idle);          // since when nothing has moved

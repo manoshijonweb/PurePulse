@@ -253,6 +253,7 @@ void netTask(void*) {
       if(!radio.joined || !(reach || hurry)) continue;
       courier.step(mail, soon, millis(), date, web);
       Hold hold;
+      core.full = courier.full;
       while(courier.found.size()) { core.take(courier.found.front()); courier.found.erase(courier.found.begin()); }
     } catch(const std::bad_alloc&) { web.close(); Serial.println("Memory was short, trying again"); }
   }

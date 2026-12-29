@@ -118,6 +118,7 @@ The home WiFi password is stored unencrypted on the watch.
 | You see | Try this |
 |---|---|
 | **No WiFi**, **No internet** or **No phones** on the display | Open the page: it says what is missing. **No phones** means nobody has tapped their name in a test yet. |
+| **Can't call** on the display | The 250 free ntfy messages of the day for your internet connection are used up, usually by many tests. **No phone can ring** until the time shown on the page. |
 | "Nobody reached" in an alert | There is no internet. The watch keeps trying. |
 | The phone shows a message but makes no sound | See "Make it loud" in the [guide](GUIDE.md#make-it-loud). |
 | Sensor not found | Check its four wires. Some GY-MAX30102 boards hold SDA and SCL at 1.8 V, which stops every part on the wires. Search for "GY-MAX30102 pull-up fix". |

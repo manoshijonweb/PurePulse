@@ -41,8 +41,8 @@
   };
 
   /* Only says that a message left when the watch says so */
-  const sent = (d, a) => d.demo ? "Demo: no phone is rung." : a.sent ? `Message sent to the family${at(a.sent)}.` : d.net === 3 && d.now - a.told < 10 ? "Sending the message to the family."
-    : `No message has left the watch${d.net === 3 ? " yet" : ": it has no internet"}. Only phones with this page open show the alert.`;
+  const sent = (d, a) => d.demo ? "Demo: no phone is rung." : a.sent ? `Message sent to the family${at(a.sent)}.` : d.net === 3 && !d.full && d.now - a.told < 10 ? "Sending the message to the family."
+    : `No message has left the watch${d.net !== 3 ? ": it has no internet" : d.full ? ": today's free messages are used up" : " yet"}. Only phones with this page open show the alert.`;
 
   let going = {};                                                // the tap on "is going" that waits for the watch
   function who(d, a, n) {
@@ -62,6 +62,7 @@
   /* ---------- will a phone ring? ---------- */
   PP.net = (d, s) => d.net === 3 ? `The watch is on the WiFi ${s.wifi}.` : d.net === 2 ? `The WiFi ${s.wifi} has no internet right now.` : !d.net ? "The watch has no home WiFi yet."
     : d.why === "password" ? `The password for ${s.wifi} is not right.` : d.why === "missing" ? `The watch can't find the WiFi ${s.wifi}.` : `The watch is not on the WiFi ${s.wifi} right now. It keeps trying.`;
+  PP.full = d => `Today's free messages are used up. No phone rings${d.full > 1 ? " until about " + PP.time(d.full) : ""}.`;
   PP.check = `<svg viewBox="0 0 24 24" role="img" aria-label="Done"><path d="M6 12.5l4 4 8-9"/></svg>`;
   /* One answer for Now and Setup, so that they never disagree. Nothing when the watch is silent. */
   PP.ready = d => {
@@ -71,12 +72,13 @@
     if (!s.people.length) return not("Nobody is in the list yet.", 1, "Add names");
     if (d.motion === false) return not("The watch can't notice falls: its movement sensor does not answer.", "watch", "Look at the watch");
     if (d.net !== 3) return not(PP.net(d, s), 2, d.why === "password" ? "Type it again" : d.net ? "Check the WiFi" : "Choose the WiFi");
+    if (d.full) return { ...not(PP.full(d)), bad: 1 };
     if (!d.ready) return not("Nobody has tested a phone yet.", 3, "Make the phones ring");
     return { good: 1, text: `Yes, ${yes.length ? "for " + list(yes) : PP.many(d.ready, "phone")}.${no.length ? ` Not tested yet: ${list(no)}.` : ""}` };
   };
   function ring(d) {
     const r = PP.ready(d);
-    return r.text && `${r.good ? `<i class="done">${PP.check}</i>` : r.go ? "<i>!</i>" : ""}<div><h2>Will a phone ring?</h2><p>${esc(r.text)}</p></div>${r.go ? `<a class="btn" href="#setup/${r.go}">${r.button}</a>` : ""}`;
+    return r.text && `${r.good ? `<i class="done">${PP.check}</i>` : r.go || r.bad ? "<i>!</i>" : ""}<div><h2>Will a phone ring?</h2><p>${esc(r.text)}</p></div>${r.go ? `<a class="btn" href="#setup/${r.go}">${r.button}</a>` : ""}`;
   }
 
   /* ---------- help ---------- */

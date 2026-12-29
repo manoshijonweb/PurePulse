@@ -40,6 +40,9 @@ struct Found {                                     // what the courier brings ba
 struct Courier {
   std::vector<Found> found;                        // take these after every step
   uint32_t goodAt = 0, badAt = 0;                  // when something last reached the internet, and last failed to
+  uint32_t full = 0;                               // ntfy's free messages of the day are used up: the date when there are new ones, or 0
+
+  static constexpr uint32_t RENEW = 3600000, SILENT = 7200;        // the message about a silent watch: moved on every hour (ms), delivered after 2 hours (s)
 
   // Does the most urgent thing and comes back. ms: a running clock. now: the date in seconds, 0 if nobody told it yet.
   //   soon: a question is open or the button is held, so connect already
@@ -59,7 +62,8 @@ struct Courier {
     else if(soon && !push.rest(ms) && (!open || ms - usedAt > 30000)) { std::string a; if(!get(NTFY "/v1/health", a)) push.bad(ms, 4000); }
     else if(soon || (loud(m) && push.times < 5))               return;                 // the rest can wait for the first 2 minutes
     else if(m.note.rev != noteDone && !push.rest(ms))        sendNote(m);
-    else if(!push.rest(ms) && (!beatAt || ms - beatAt >= 1200000 || m.silent != beating)) beat(m, now);
+    else if(!push.rest(ms) && (!beatAt || ms - beatAt >= RENEW || m.silent != beating)) beat(m, now);
+    else if(!countedAt || ms - countedAt >= (full ? 300000u : 900000u)) count();
     else if(open && !listening && ms - usedAt > 15000)       { web.close(); open = false; }              // gives the memory back
   }
 
@@ -82,7 +86,7 @@ private:
   struct Text { std::string title, text; int priority; const char* tag; };
 
   Web*     web = nullptr;
-  uint32_t ms = 0, usedAt = 0, lookedAt = 0, testAt = 0, beatAt = 0, lastOn = 0, testDone = 0, noteDone = 0, newsRev = 0, newsId = 0;
+  uint32_t ms = 0, usedAt = 0, lookedAt = 0, testAt = 0, beatAt = 0, countedAt = 0, lastOn = 0, testDone = 0, noteDone = 0, newsRev = 0, newsId = 0;
   bool     open = false, beating = false, simple = false;
   std::string lastReply;
 
@@ -138,11 +142,25 @@ private:
       o["action"] = "http"; o["label"] = b.first; o["url"] = NTFY "/" + m.topic + "-r"; o["method"] = "POST"; o["body"] = b.second; o["clear"] = true;
     }
     int code = post(NTFY "/", d, answer);
-    if(code == 200) { push.wait = 0; return true; }
-    if(code == 429) { push.wait = 8000; push.failedAt = ms; }          // too many requests: a place gets free every 5 seconds
+    if(code == 200) { push.wait = 0; full = 0; return true; }
+    if(code == 429) {                                                  // too many in a row (a place gets free every 5 seconds), or too many today
+      uint32_t before = push.wait; count();
+      push.wait = full ? std::min<uint32_t>(std::max<uint32_t>(before * 2, 8000), loud(m) ? 60000 : 600000) : 8000; push.failedAt = ms;
+    }
     else push.bad(ms, loud(m) ? 4000 : 30000);                         // in an alert the internet may be back any second
     if(code >= 400 && code < 429) simple = true;                       // rather a plain message than none
     return false;
+  }
+
+  // How many messages are left today? Asking costs none
+  void count() {
+    countedAt = ms ? ms : 1; std::string a;
+    if(get(NTFY "/v1/account", a) != 200) return;
+    size_t left = a.find("\"messages_remaining\":"), until = a.find("\"reset_at\":");
+    if(left == std::string::npos) return;
+    bool none = atol(a.c_str() + left + 21) <= 0;
+    if(full && !none) push.wait = 0;
+    full = !none ? 0 : until == std::string::npos ? 1 : strtoul(a.c_str() + until + 11, nullptr, 10);
   }
 
   void sendPush(const Mail& m) {
@@ -180,8 +198,8 @@ private:
   void beat(const Mail& m, uint32_t now) {
     if(m.silent) {
       if(!lastOn) lastOn = m.seen;
-      if(lastOn && now && now > lastOn + 2400 && !publish(m, {m.wearer + "'s watch is on again", "It was silent" + clock(m, lastOn, "since") + ".", 2, "watch"}, "silent")) return;
-      if(!publish(m, {m.wearer + "'s watch is silent", "No news from the watch" + clock(m, now, "since") + ". It may be off, empty or without WiFi. Please call.", 4, "warning"}, "silent", {}, "40m")) return;
+      if(lastOn && now && now > lastOn + SILENT && !publish(m, {m.wearer + "'s watch is on again", "It was silent" + clock(m, lastOn, "since") + ".", 2, "watch"}, "silent")) return;
+      if(!publish(m, {m.wearer + "'s watch is silent", "No news from the watch" + clock(m, now, "since") + ". It may be off, empty or without WiFi. Please call.", 4, "warning"}, "silent", {}, "2h")) return;
       if(now) lastOn = now;
     } else if(beating) { std::string a; if(!note(web->ask("DELETE", NTFY "/" + m.topic + "/silent", "", a))) { push.bad(ms, 30000); return; } }
     beating = m.silent; beatAt = ms ? ms : 1;

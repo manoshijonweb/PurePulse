@@ -25,11 +25,12 @@ A page on the watch only alarms phones that are at home with the page open. A fa
 - The family's buttons carry their names. One tap answers, the others hear who is going, and the noise stops.
 - A press by the wearer *after* the family was told does not end it silently: the family reads "pressed I'm OK, please still call".
 - **Honest at all times.** The bell on the watch and the page only show "ready" when there is internet and a person has proved that their phone rings.
-- The message about a silent watch is left at ntfy in advance and moved on every 20 minutes. If the watch dies, nobody moves it, and it is delivered.
+- The message about a silent watch is left at ntfy in advance and moved on every hour. It is delivered 2 hours after the last time. If the watch dies, nobody moves it, and it is delivered.
 - Restarts lose nothing: an open alert is asked again and told again.
 - If the network part hangs for 1 minute, the watch restarts itself. The list of events (`/api/log`) says why it started.
 - New programs over the WiFi must be signed (ECDSA P-256), because whoever changes the program controls the watch. A password would travel unencrypted. The signature covers a code that counts once, the size and the SHA-256, and is checked before anything is written.
 - A new program is on trial until it is online and the movement sensor answers. If not after 3 minutes, or if it crashes before, the old one comes back.
+- ntfy gives 250 free messages a day to each internet connection. The watch asks every 15 minutes how many are left, which costs none, and says when nobody can be called. The message about a silent watch uses 24 a day.
 - An alert does not wait for the check whether there is internet: it is sent at once.
 - Urgent alerts repeat after 20 and 40 seconds, because a push to an iPhone is sometimes lost on its way.
 

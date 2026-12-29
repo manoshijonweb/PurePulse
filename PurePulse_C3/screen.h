@@ -70,7 +70,7 @@ private:
   }
 
   void calling(const Core& c, uint32_t ms) {
-    bool sent = c.sentAt > 0, lost = !sent && (c.demo || c.online < 3 || c.up - c.guard.alert.told > 20);
+    bool sent = c.sentAt > 0, lost = !sent && (c.demo || c.online < 3 || c.full || c.up - c.guard.alert.told > 20);
     phone(32, 28, lost ? 0 : sent ? 3 : ms / 300 % 4);
     if(lost && !c.demo) { stroke(11, 7, 53, 49, 4.6f, false); stroke(11, 7, 53, 49, 2.0f); }      // crossed out: nobody heard it
     const char* said[2] = {sent ? c.ready() ? "Family" : "Alarm" : lost && !c.demo ? "Nobody" : "Calling", sent ? c.ready() ? "knows" : "sent" : lost && !c.demo ? "reached" : "family"};
@@ -150,7 +150,7 @@ private:
     snprintf(s, sizeof(s), "%02d", (int)(t % 86400 / 3600)); center(GIANT, s, 19);
     snprintf(s, sizeof(s), "%02d", (int)(t % 3600 / 60));    center(GIANT, s, 66);
     // Words when no phone would ring. The bell alone means all is well. A battery takes turns with the words
-    const char* wrong = c.demo ? "" : c.online == 1 || !c.online ? "No WiFi" : c.online == 2 ? "No internet" : !c.ready() ? "No phones" : "";
+    const char* wrong = c.demo ? "" : c.online == 1 || !c.online ? "No WiFi" : c.online == 2 ? "No internet" : c.full ? "Can't call" : !c.ready() ? "No phones" : "";
     bool words = *wrong && (c.battery < 0 || ms / 3000 % 2); if(words) center(SMALL, wrong, 1); else if(!*wrong) dots(BELL, 13, 2, 1);
     if(c.battery >= 0 && !words) { frame(44, 2, 16, 9); box(60, 5, 2, 3); if(c.battery >= 20 || ms / 500 % 2) box(46, 4, 12 * c.battery / 100 + 1, 5); }
     const PpgReading& r = c.ppg.now;
@@ -168,7 +168,7 @@ private:
     char s[16];
     center(SMALL, "WiFi", 2); center(MEDIUM, c.online == 3 ? "OK" : c.online == 2 ? "no net" : "not on", 15);
     box(8, 36, 48, 1);
-    center(SMALL, "In an alarm", 42); if(c.ready()) snprintf(s, sizeof(s), "%d ring%s", c.ready(), c.ready() == 1 ? "s" : ""); center(MEDIUM, c.ready() ? s : "nobody", 55); center(SMALL, c.ready() ? "" : "rings", 70);
+    center(SMALL, "In an alarm", 42); int n = c.full ? 0 : c.ready(); if(n) snprintf(s, sizeof(s), "%d ring%s", n, n == 1 ? "s" : ""); center(MEDIUM, n ? s : "nobody", 55); center(SMALL, n ? "" : "rings", 70);
     box(8, 85, 48, 1);
     std::string a = c.address.empty() ? "192.168.4.1" : c.address; size_t cutAt = a.find('.', a.find('.') + 1) + 1;
     center(SMALL, "Open", 91); center(SMALL, a.substr(0, cutAt).c_str(), 104); center(SMALL, a.substr(cutAt).c_str(), 117);

@@ -26,7 +26,7 @@ There is ONE list of people. No first and second group any more.
   Android: "Keep alerting for highest priority" (settings) and "Instant delivery" (for the address) make it ring until stopped and without delay.
 - iPhones get ntfy's messages through Google's and Apple's services, where some are lost at certain times of every hour
   ([ntfy issue 2249](https://github.com/binwiederhier/ntfy/issues/2249)). That is why urgent alerts repeat after 20 and 40 seconds.
-- If the watch goes silent (off, empty, no WiFi), the push service itself tells the family after about 40 minutes.
+- If the watch goes silent (off, empty, no WiFi), the push service itself tells the family after 1 to 2 hours.
 - Pages that are open in the house also show the alert and beep.
 
 ## Requests. JSON unless noted. Every POST needs the header `X-PurePulse: 1`. Errors: status 4xx and {"error":"text in lower case, for people"}
@@ -53,6 +53,7 @@ There is ONE list of people. No first and second group any more.
   "why":"",                    // when net is 1: "password", "missing" (network not found) or ""
   "address":"192.168.1.23",    // on the home WiFi, or ""
   "ready":1,                   // how many people have confirmed that their phone rings in a test
+  "full":1798579797,           // ntfy's free messages of the day are used up: when there are new ones. Missing when there are some
   "test":0,                    // test message: 0 none, 1 sending, 2 sent, 3 not sent
   "light":true,"motion":true,"screen":true,   // sensors answering
   "battery":80,                // missing when not measured
