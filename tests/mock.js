@@ -1,14 +1,14 @@
 // A pretend watch that follows CONTRACT.md with made-up data. It has the same exports as sim.js, so the real simulator can take its place.
 //   node tests/mock.js        then open http://localhost:8080
 // set(key, number): hr, spo2, finger, shake, fall (1 lies down, 0 gets up), light, motion, screen, battery, button (1 held, 0 let go) as in sim.js, and
-// internet 0/1, tap i (person i taps their name in the message), join 1 (someone opens the Telegram link), restart 1
+// internet 0/1, tap i (person i taps their name in the message), restart 1
 const http = require("http"), { build } = require("../tools/build_page.js");
 const NETS = [{ ssid: "Home", rssi: -52, open: false, pass: "sunflower24" }, { ssid: "Al Noor 2G", rssi: -71, open: false, pass: "x" }, { ssid: "Cafe <b>", rssi: -80, open: true, pass: "" }, { ssid: "Home", rssi: -88, open: false, pass: "" }];
 const LIMITS = [["spo2_floor", s => s.spo2 < 88], ["hr_high_floor", s => s.hr > 140], ["hr_low_floor", s => s.hr < 40], ["spo2_low", s => s.spo2 < 92], ["hr_high", s => s.hr > 110], ["hr_low", s => s.hr < 45]];
 
 function watch() {
   const s = { hr: 72, spo2: 97, finger: 1, shake: 0, fall: 0, light: 1, motion: 1, screen: 1, battery: 80, button: 0, internet: 1 };
-  const m = { wearer: "Mum", phone: "", people: [], silent: true, daily: true, wifi: "", tg: { state: 0, bot: "", code: "r9tn", chats: [] } }, rev = { log: 1, history: 1, settings: 1 };
+  const m = { wearer: "Mum", phone: "", people: [], silent: true, daily: true, wifi: "" }, rev = { log: 1, history: 1, settings: 1 };
   let boot = 4711, ms = 0, dark = 0, offset = 0, zone = null, on = 0, well = 0, worry = 0, normal = 0, a = null, last = null, id = 16, log = [], slots = [], held = 0, sos = false, fell = 0, wasFall = 0, join = null, why = "", linked = false, scan = 0, test = 0, testAt = 0, demo = "", demoAt = 0, knock = null, buzz = 0;
   const now = () => offset + Math.floor(ms / 1000), clock = () => offset > 0, net = () => !m.wifi ? 0 : !linked ? 1 : s.internet ? 3 : 2;
   const eff = () => !demo ? s : { ...s, light: 1, motion: 1, finger: demo === "off" ? 0 : 1, shake: demo === "moving" ? 1 : 0, spo2: demo === "low" ? 90 : 97, hr: 72, fall: demo === "fall" && ms - demoAt > 1500 ? 1 : 0 };
@@ -36,7 +36,6 @@ function watch() {
     if (last && now() - last.end > 900) last = null;
     if (join && ms >= join.at) { const n = NETS.find(x => x.ssid === join.ssid); linked = !!n && n.pass === join.pass; why = !n ? "missing" : linked ? "" : "password"; join = null; }
     if (test === 1 && ms >= testAt) test = net() === 3 ? 2 : 3;
-    if (m.tg.at && ms >= m.tg.at) { m.tg = { ...m.tg, at: 0, ...(/^\d+:[\w-]{20,}$/.test(m.tg.token) && !s.refuse ? { state: 2, bot: "OurMumBot" } : { state: 3 }) }; rev.settings++; }
     if (ms % 600000 === 0) { slots.push([now(), sure ? e.hr : 0, sure ? e.spo2 : 0]); rev.history++; }
     if (demo === "sos" && ms - demoAt === 1000) begin("sos", 0);
   }
@@ -44,7 +43,7 @@ function watch() {
     const e = eff(), sure = on >= 10000 && well >= 3000, pos = Math.floor((ms - dark) / 40), from = Math.max(w > pos ? 0 : w, pos - 250), beat = 1500 / (e.hr || 60), points = [];
     for (let i = from; i < pos; i++) { const p = i % beat / beat; points.push(e.finger && e.light ? Math.round((p < .12 ? p / .12 * 90 : p < .4 ? 90 - (p - .12) / .28 * 120 : p < .55 ? -30 + (p - .4) / .15 * 25 : -5 - (p - .55) * 40) * (e.shake ? Math.sin(i) : 1)) : 0); }
     const reason = a ? a.kind : !e.light ? "no_sensor" : !e.finger ? "no_finger" : on < 10000 ? "measuring" : !sure ? "moving" : worry ? LIMITS.find(x => x[1](e))[0] : "ok";
-    const state = a ? a.told ? "ALERT" : "POSSIBLE_CONCERN" : reason === "ok" ? "OK" : !e.light ? "UNKNOWN" : worry ? "POSSIBLE_CONCERN" : "CANT_MEASURE", ok = m.people.filter(p => p.ok).length + m.tg.chats.length;
+    const state = a ? a.told ? "ALERT" : "POSSIBLE_CONCERN" : reason === "ok" ? "OK" : !e.light ? "UNKNOWN" : worry ? "POSSIBLE_CONCERN" : "CANT_MEASURE", ok = m.people.filter(p => p.ok).length;
     return { boot, now: now(), clock: clock(), zone, demo, name: m.wearer, state, reason, since: now() - 60, finger: !!e.finger && !!e.light, progress: Math.min(100, Math.floor(on / 100)), hr: on >= 4000 ? e.hr : 0, spo2: on >= 6000 ? e.spo2 : 0, sure, sqi: sure ? 82 : 20,
       ask: a && !a.told ? Math.ceil((a.until - ms) / 1000) : 0, ...(a ? { alert: { id: a.id, kind: a.kind, t: a.t, told: a.told, sent: a.sent, hr: a.hr, spo2: a.spo2, by: a.by } } : {}), ...(last ? { last } : {}), net: net(), why, address: linked ? "192.168.1.23" : "", ready: ok, test,
       light: !!e.light, motion: !!e.motion, screen: !!e.screen, battery: e.battery, ...(knock ? { knock } : {}), revLog: rev.log + (demo ? 1000 : 0), revHistory: rev.history + (demo ? 1000 : 0), revSettings: rev.settings, wave: pos, points };
@@ -57,7 +56,7 @@ function watch() {
   function handle(method, path, query, raw) {
     if (method === "GET") {
       if (path === "/api/live") return yes(live(+new URLSearchParams(query).get("w") || 0));
-      if (path === "/api/settings") return yes({ wearer: m.wearer, phone: m.phone, people: m.people, silent: m.silent, daily: m.daily, topic: "pp-k7mq-4xwd-r9tn", wifi: m.wifi, wifiName: "PurePulse-AB12", telegram: { state: m.tg.state, bot: m.tg.bot, code: m.tg.code, chats: m.tg.chats } });
+      if (path === "/api/settings") return yes({ wearer: m.wearer, phone: m.phone, people: m.people, silent: m.silent, daily: m.daily, topic: "pp-k7mq-4xwd-r9tn", wifi: m.wifi, wifiName: "PurePulse-AB12" });
       if (path === "/api/log") return yes(demo ? story() : log.map(({ ...x }) => x));
       if (path === "/api/history") { const list = demo ? week() : slots.slice(-1008), b = Buffer.alloc(list.length * 12); list.forEach(([t, hr, o], i) => { b.writeUInt32LE(t, i * 12); b[i * 12 + 4] = hr; b[i * 12 + 5] = hr && hr - 5; b[i * 12 + 6] = hr && hr + 7; b[i * 12 + 7] = o * 2; b[i * 12 + 8] = o && o * 2 - 2; b[i * 12 + 9] = hr ? 80 : 0; }); return { code: 200, type: "application/octet-stream", body: b }; }
       if (path === "/api/scan") { if (!scan) scan = ms + 1500; if (ms < scan) return yes({ busy: true, list: [] }); scan = 0; return yes({ busy: false, list: NETS.map(({ pass, ...x }) => x) }); }
@@ -70,7 +69,6 @@ function watch() {
       if (b.phone) b.phone = b.phone.replace(/[^\d+]/g, ""); if (b.people) b.people = b.people.map(p => ({ name: p.name, ok: (m.people.find(x => x.name === p.name) || {}).ok || 0 })); for (const k of ["wearer", "phone", "people", "silent", "daily"]) if (b[k] !== undefined) m[k] = b[k]; rev.settings++; return yes();
     }
     if (path === "/api/wifi") { if (b.pass && b.pass.length < 8) return fail(400, "a WiFi password has 8 to 63 letters"); m.wifi = b.ssid; linked = false; why = ""; join = b.ssid ? { ...b, at: ms + 3000 } : null; rev.settings++; return yes(); }
-    if (path === "/api/telegram") { if (b.token && !/^\w{5,}:.{20,}$/.test(b.token)) return fail(400, "that does not look like a bot token"); m.tg = b.token ? { ...m.tg, state: 1, token: b.token, at: ms + 1500 } : { state: 0, bot: "", code: "r9tn", chats: [] }; rev.settings++; return yes(); }
     if (path === "/api/test") { if (demo) return fail(409, "not while the demo runs"); if (net() !== 3) return fail(409, "the watch has no internet yet"); test = 1; testAt = ms + 1000; return yes(); }
     if (path === "/api/answer") { if (!a || b.id && b.id !== a.id) return fail(409, "that alert is already closed"); finish("answered", b.who); return yes(); }
     if (path === "/api/sos") { if (!a || !a.told) { if (a) finish("pressed"); begin("sos", 0, b.who || ""); } return yes(); }
@@ -82,7 +80,7 @@ function watch() {
   }
   function set(k, v) {
     if (k === "tap") { const p = m.people[v]; if (a && a.told) finish("answered", p.name); else { p.ok = now(); note("phone_ok", { who: p.name }); rev.settings++; } }
-    else if (k === "join") { m.tg.chats.push("Rosa"); rev.settings++; } else if (k === "restart") { offset += Math.floor(ms / 1000); ms = dark = 0; boot++; rev.log = rev.settings = rev.history = 1; note("boot"); } else s[k] = v;
+    else if (k === "restart") { offset += Math.floor(ms / 1000); ms = dark = 0; boot++; rev.log = rev.settings = rev.history = 1; note("boot"); } else s[k] = v;
   }
   return { step, handle, set, buzzes: () => buzz };
 }

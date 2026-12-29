@@ -80,6 +80,8 @@ The watch gets the time from the internet, or from a phone that opens the page. 
 
 **No WiFi**, **No internet** or **No phones** at the top means: **no phone would ring now.** A bell means all is ready. Pale numbers are a first estimate. The display gets darker after 30 seconds, and very dark at night.
 
+**Resting.** After 5 minutes without any movement (`REST_SECONDS` in `config.h`) the display, the red LED of the finger sensor and the watch's own WiFi go off. Movement (`WAKE_G`), a finger on the sensor or the button wakes it. The first press only wakes it, holding it still calls for help. It does not rest during an alert, in the demo, for 10 minutes after Setup was used, or without a working movement sensor. It stays on the home WiFi, so falls, the button and the "watch is silent" message work as before.
+
 The first number comes about 3 seconds after the finger is on the sensor, the final one after about 4 to 6 seconds. Hold still and press lightly.
 
 ## Test it
@@ -94,12 +96,7 @@ The first number comes about 3 seconds after the finger is on the sensor, the fi
 
 If it misses falls, make `NEED_G` in `config.h` smaller. If it asks too often, make it larger. After every question that was answered with the button it becomes a little less sensitive for some hours.
 
-## Telegram (optional second way)
-
-1. One person writes to **@BotFather** in Telegram, sends `/newbot`, and pastes the token on the page.
-2. The others open the link that the page then shows, and press Start.
-
-The home WiFi password and the token are stored unencrypted on the watch.
+The home WiFi password is stored unencrypted on the watch.
 
 ## If something is wrong
 
@@ -110,7 +107,7 @@ The home WiFi password and the token are stored unencrypted on the watch.
 | The phone shows a message but makes no sound | See "Make it loud" in the [guide](GUIDE.md#make-it-loud). |
 | Sensor not found | Check its four wires. Some GY-MAX30102 boards hold SDA and SCL at 1.8 V, which stops every part on the wires. Search for "GY-MAX30102 pull-up fix". |
 | Oxygen always far too low with a clear signal | Set `SWAP_RED_IR` to `true` in `config.h`. |
-| The watch's own WiFi is gone | It switches off 2 minutes after the watch joined the home WiFi, to save the battery. It comes back when the home WiFi is lost. |
+| The watch's own WiFi is gone | It switches off 2 minutes after the watch joined the home WiFi, to save the battery. It comes back when the home WiFi is lost. It is also off while the watch rests: pick the watch up. |
 | Uploading fails with an LED on GPIO 8 | Unplug the LED while uploading. The chip reads that pin when it starts. |
 | It restarts when it vibrates | The battery is low, or the motor has no transistor. |
 
@@ -131,5 +128,6 @@ The home WiFi password and the token are stored unencrypted on the watch.
 - Expect one or two false questions on an ordinary day. One press ends them.
 - It cannot call for help without internet. Outside the home WiFi it only vibrates and shows the question.
 - Pulse and oxygen were tested with recorded signals of real people, not yet with this sensor on a real finger. Oxygen may read about 2 % too high: compare it once with a clip from a pharmacy.
-- The battery life is not measured. Expect several hours, not days (250 mAh), so charge it every night.
+- The watch has no skin sensor. It rests when nothing moves, so it cannot tell a table from a person who lies very still.
+- The battery life is not measured, and neither is what resting saves. Expect several hours, not days (250 mAh), so charge it every night.
 - The Arabic, Hindi, Tagalog and Malayalam texts are drafts. Ask a native speaker to check them.

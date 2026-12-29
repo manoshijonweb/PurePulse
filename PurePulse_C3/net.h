@@ -6,7 +6,26 @@
 #include <WiFi.h>
 #include <esp_crt_bundle.h>
 #include <esp_http_client.h>
+#include <lwip/netdb.h>
 #include "core.h"
+
+// The network side tells here when it begins a new step, and which: 1 the WiFi, 2 looking for the internet, 3 a message.
+// Even a step that fails is over in about 20 seconds. If one never ends, the watch starts again.
+inline volatile uint32_t netAlive = 0;             // in ms
+inline volatile uint8_t  netStep = 0;
+inline void netAt(uint8_t step) { netStep = step; netAlive = millis(); }
+
+// Does somebody open the door? Never use connect(name) or hostByName() of Arduino for this: they empty the list of known
+// addresses without locking it. While the clock looks for its server, that crashes the watch (seen with version 3.3.11).
+inline bool knock(const char* name) {
+  netAt(2);
+  addrinfo want = {}, *found = nullptr; want.ai_family = AF_INET; want.ai_socktype = SOCK_STREAM;
+  if(getaddrinfo(name, "443", &want, &found) || !found) return false;
+  IPAddress at(((sockaddr_in*)found->ai_addr)->sin_addr.s_addr); freeaddrinfo(found);
+  netAt(2);
+  NetworkClient door; bool yes = door.connect(at, 443, 4000); door.stop();
+  return yes;
+}
 
 // One secure connection that stays open between requests: opening it takes about
 // 3 seconds and 47 KB of memory, using it again a quarter of a second.
@@ -15,6 +34,7 @@ struct SecureWeb : Web {
 
   int ask(const char* method, const std::string& url, const std::string& body, std::string& answer) override {
     for(int go = 0; go < 2; go++) {
+      netAt(3);
       bool old = line;
       if(!line) {
         esp_http_client_config_t c = {};
@@ -64,8 +84,8 @@ struct Radio {
 
   void use(const std::string& s, const std::string& p) { ssid = s; pass = p; why = ""; tries = channel = 0; stopped = false; tryAt = millis(); WiFi.disconnect(); joined = false; }
 
-  // Call often. scan: a page wants to know which networks there are. hurry: help is needed. True when the list is ready.
-  bool step(uint32_t ms, bool scan, bool hurry, std::vector<Spot>& spots) {
+  // Call often. scan: a page wants to know which networks there are. hurry: help is needed. rest: maybe nobody wears the watch. True when the list is ready.
+  bool step(uint32_t ms, bool scan, bool hurry, bool rest, std::vector<Spot>& spots) {
     bool on = WiFi.status() == WL_CONNECTED;
     if(on && !joined)  { joined = true; tries = 0; why = ""; channel = WiFi.channel(); joinedAt = ms; }
     if(!on && joined)  { joined = false; lostAt = tryAt = ms; }
@@ -73,8 +93,9 @@ struct Radio {
     if(phones) phoneAt = ms;
 
     // The own WiFi costs much battery. Once the watch is on the home WiFi it is only there when that is lost.
-    if(own && joined && ms - joinedAt > 120000 && ms - phoneAt > 120000) { WiFi.softAPdisconnect(true); dns.stop(); own = false; }
-    if(!own && !joined && ms - lostAt > 15000) ownOn();
+    // It is also off while the watch rests, unless a phone uses it.
+    if(own && ms - phoneAt > 120000 && (rest || (joined && ms - joinedAt > 120000))) { WiFi.softAPdisconnect(true); dns.stop(); own = false; }
+    if(!own && !joined && !rest && ms - lostAt > 15000) ownOn();
 
     if(scan && !scanning) { if(!joined) WiFi.disconnect(); WiFi.scanDelete(); scanning = true; scanAt = ms; return false; }
     if(scanning) {                                 // it cannot search and connect at the same time

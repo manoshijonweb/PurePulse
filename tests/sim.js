@@ -1,7 +1,7 @@
 // The watch on this PC: its real code and the real page, with made-up sensors, WiFi and internet.
 //   node tests/sim.js        then open http://localhost:8080
 // set(key, number): hr, spo2, finger, shake, fall (1 falls, 0 gets up and walks), light, motion, screen, battery, button (1 held, 0 let go), internet 0/1,
-// tap i (person i taps their name in the message), join 1 (somebody opens the Telegram link), restart 1. The WiFi is called Home, its password sunflower24
+// tap i (person i taps their name in the message), restart 1. The WiFi is called Home, its password sunflower24
 const http = require("http"), path = require("path"), fs = require("fs"), os = require("os"), { spawn, execFileSync } = require("child_process");
 const { build } = require("../tools/build_page.js");
 const root = path.join(__dirname, "..");

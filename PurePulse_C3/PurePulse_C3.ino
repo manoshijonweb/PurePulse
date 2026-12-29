@@ -24,6 +24,7 @@
 #include <esp_http_server.h>
 #include <esp_random.h>
 #include <esp_sntp.h>
+#include <esp_system.h>
 #include <esp_task_wdt.h>
 #include <lwip/sockets.h>
 #include <qrcode.h>
@@ -38,7 +39,7 @@ Core core;                                         // only touch it while holdin
 Screen screen;                                     // the same
 SemaphoreHandle_t coreLock;
 volatile uint32_t slowest = 0;                     // longest time between two looks at the sensors, in ms
-volatile uint32_t netAlive = 0;                    // when the network side last came round, in ms
+RTC_NOINIT_ATTR uint32_t hung;                     // which step of the network side never ended, kept through the restart
 struct Hold { Hold() { xSemaphoreTake(coreLock, portMAX_DELAY); } ~Hold() { xSemaphoreGive(coreLock); } };
 
 // ---------------- STORAGE ----------------
@@ -67,7 +68,7 @@ void sensorTask(void*) {
   static uint32_t red[32], ir[32];
   static float move[8][6];
   uint32_t lastTry = 0, drawnAt = 0, before = millis();
-  uint8_t bright = 200;
+  uint8_t bright = 200; bool rest = false;
   esp_task_wdt_add(nullptr);                       // if this task ever hangs, the watch starts again after 5 seconds
   TickType_t wake = xTaskGetTickCount();
 
@@ -78,7 +79,7 @@ void sensorTask(void*) {
     uint32_t now = millis();
     if(now - before > slowest) slowest = now - before;
     before = now;
-    if(now - netAlive > 180000) esp_restart();     // it hangs, so no message could leave. An open alert goes on after the start
+    if((int32_t)(now - netAlive) > 60000) { hung = 0x48554E00 | netStep; esp_restart(); }         // it hangs, so no message could leave. An open alert goes on after the start
 
     if(now - lastTry > 3000) {                     // a loose wire may be back
       lastTry = now;
@@ -99,12 +100,13 @@ void sensorTask(void*) {
       core.button(down, now);
       core.step(now);
       if(!core.demo) lamp = core.ppg.lamp;
+      rest = core.rest; if(rest) lamp.red = 0;     // the infrared one, which nobody can see, goes on looking for a finger
       motor = core.motor(now); buzzer = core.buzzer(now); led = core.led(now);
       if(now - drawnAt >= 100) { drawnAt = now; screen.draw(core, now); bright = Screen::light(core, now); }
     }
     digitalWrite(PIN_MOTOR, motor); digitalWrite(PIN_BUZZER, buzzer); digitalWrite(PIN_LED, led);
     if(light.ok) { if(SWAP_RED_IR) light.shine(lamp.ir, lamp.red); else light.shine(lamp.red, lamp.ir); }
-    if(oled.ok) oled.show(screen.bits, bright);
+    if(oled.ok) oled.show(screen.bits, bright, !rest);
   }
 }
 
@@ -192,27 +194,29 @@ void keepTime() { uint32_t t = core.records.clock.at(core.up), date = time(nullp
 void netTask(void*) {
   static SecureWeb web; static Courier courier; static Mail mail;
   std::vector<Spot> spots;
-  uint32_t mailRev = 0, wifiRev = 0, checkedAt = 0, badAt = 0;
+  uint32_t mailRev = 0, wifiRev = 0, checkedAt = 0, badAt = 0, goodAt = 0;
   bool reach = false, was = false, fast = true;
   for(;;) {
     delay(100);
-    uint32_t now = netAlive = millis();
-    bool soon, joining, scan, busy, hurry;
+    netAt(1); uint32_t now = millis();
+    bool soon, scan, busy, hurry, rest;
     try {
       {
         Hold hold;
         if(core.wifiRev != wifiRev) { radio.use(core.net.ssid, core.net.pass); wifiRev = core.wifiRev; }
         if(core.mailRev != mailRev) { mail = core.mail; mailRev = core.mailRev; }
-        soon = core.soon(); joining = core.joinAt && now - core.joinAt < 600000; scan = core.scanning;
+        soon = core.soon(); scan = core.scanning; rest = core.rest;
         hurry = core.alarm() || soon; busy = hurry || now - core.lastAsked < 10000;
       }
-      bool found = radio.step(now, scan, hurry, spots);
+      bool found = radio.step(now, scan, hurry, rest, spots);
       if(radio.joined != was) { was = radio.joined; reach = false; checkedAt = 0; if(!was) web.close(); }
 
-      // Is there internet? A short knock at the door of the message services
-      if(radio.joined && (!checkedAt || courier.badAt != badAt || now - checkedAt > (reach ? 60000u : 5000u))) {
-        auto open = [](const char* name) { NetworkClient door; bool yes = door.connect(name, 443, 4000); door.stop(); return yes; };
-        badAt = courier.badAt; reach = open("ntfy.sh") || (mail.chats.size() && open("api.telegram.org")); checkedAt = millis() | 1;
+      // Is there internet? A short knock at the door of the message service
+      // An alert does not wait for this: it tries at once, and that shows it too
+      if(hurry && courier.badAt != badAt) { badAt = courier.badAt; reach = false; }
+      if(courier.goodAt != goodAt) { goodAt = courier.goodAt; reach = true; checkedAt = millis() | 1; }
+      if(radio.joined && !hurry && (!checkedAt || courier.badAt != badAt || now - checkedAt > (reach ? 60000u : 5000u))) {
+        badAt = courier.badAt; reach = knock("ntfy.sh"); checkedAt = millis() | 1;
       }
       if(busy != fast) { fast = busy; WiFi.setSleep(!fast); setCpuFrequencyMhz(fast ? 160 : 80); }          // saves battery, but makes everything slower
 
@@ -227,8 +231,8 @@ void netTask(void*) {
         if(gotTime && date) core.setTime(date);
         else if(core.records.clock.known) keepTime();                    // a phone told it
       }
-      if(!radio.joined || !reach) continue;
-      courier.step(mail, soon, joining, millis(), date, web);
+      if(!radio.joined || !(reach || hurry)) continue;
+      courier.step(mail, soon, millis(), date, web);
       Hold hold;
       while(courier.found.size()) { core.take(courier.found.front()); courier.found.erase(courier.found.begin()); }
     } catch(const std::bad_alloc&) { web.close(); Serial.println("Memory was short, trying again"); }
@@ -237,6 +241,18 @@ void netTask(void*) {
 
 // ---------------- START ----------------
 void drawCode(esp_qrcode_handle_t q) { if(esp_qrcode_get_size(q) == 29) for(int y = 0; y < 29; y++) { screen.code[y] = 0; for(int x = 0; x < 29; x++) if(esp_qrcode_get_module(q, x, y)) screen.code[y] |= 1u << x; } }
+
+// For the list of events (/api/log), to find out later what went wrong
+const char* whyStarted() {
+  uint32_t h = hung; hung = 0;
+  switch(esp_reset_reason()) {
+    case ESP_RST_POWERON:  return "switched on";
+    case ESP_RST_BROWNOUT: return "battery too weak";
+    case ESP_RST_SW:       return (h & ~0xFFu) != 0x48554E00 ? "restarted" : (h & 255) == 1 ? "WiFi hung" : (h & 255) == 2 ? "internet check hung" : "message hung";
+    case ESP_RST_PANIC: case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_WDT: return "program error";
+    default:               return "reset by USB";
+  }
+}
 
 void setup() {
   for(int pin : {PIN_MOTOR, PIN_BUZZER, PIN_LED}) { pinMode(pin, OUTPUT); digitalWrite(pin, LOW); }
@@ -252,7 +268,7 @@ void setup() {
   char name[24]; uint8_t mac[6]; WiFi.softAPmacAddress(mac);
   snprintf(name, sizeof(name), "PurePulse-%02X%02X", mac[4], mac[5]);
   core.wifiName = name;
-  core.begin(&flashDisk, esp_random() & 0x7fffffff, esp_random);
+  core.begin(&flashDisk, esp_random() & 0x7fffffff, esp_random, whyStarted());
   if(time(nullptr) > 1700000000) core.setTime(time(nullptr));          // the chip keeps the time through a restart, but not without power
   esp_qrcode_config_t q = ESP_QRCODE_CONFIG_DEFAULT(); q.display_func = drawCode; q.max_qrcode_version = 3;
   esp_qrcode_generate(&q, ("WIFI:T:WPA;S:" + core.wifiName + ";P:" + core.net.apPass + ";;").c_str());
@@ -309,8 +325,8 @@ void loop() {
   core.setBattery(b);
   if(core.records.clock.known) { uint32_t t = Screen::local(core) % 86400; Serial.printf("%02d:%02d:%02d  ", (int)(t / 3600), (int)(t % 3600 / 60), (int)(t % 60)); } else Serial.print("time not known  ");
   static const char* const NET[] = {"not set up", "not connected", "no internet", "online"};
-  Serial.printf("WiFi %s  password %s  home WiFi: %s  | %s %s  pulse=%.0f oxygen=%.0f quality=%.0f light=%.0f  sensors: light %s, motion %s, display %s  slowest=%lums  free=%u, lowest=%u\n",
-    core.wifiName.c_str(), core.net.apPass.c_str(), NET[core.online], STATE_NAMES[core.guard.state], REASON_NAMES[core.guard.reason], core.ppg.now.hr, core.ppg.now.spo2, core.ppg.now.sqi, core.ppg.level,
+  Serial.printf("WiFi %s  password %s  home WiFi: %s  | %s%s %s  pulse=%.0f oxygen=%.0f quality=%.0f light=%.0f  sensors: light %s, motion %s, display %s  slowest=%lums  free=%u, lowest=%u\n",
+    core.wifiName.c_str(), core.net.apPass.c_str(), NET[core.online], core.rest ? "RESTING, " : "", STATE_NAMES[core.guard.state], REASON_NAMES[core.guard.reason], core.ppg.now.hr, core.ppg.now.spo2, core.ppg.now.sqi, core.ppg.level,
     core.hasPpg ? "ok" : "MISSING", core.hasMotion ? "ok" : "MISSING", core.hasScreen ? "ok" : "MISSING", (unsigned long)slowest, (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap());
   slowest = 0;
 }

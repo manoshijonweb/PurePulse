@@ -2,7 +2,7 @@
 # Runs all PC tests at the same time, in about a minute. No watch needed.
 # Needs clang++, Node.js, Chrome or Edge, and the ArduinoJson library.   Usage: sh tests/run.sh
 cd "$(dirname "$0")/.." || exit 1
-out=$(mktemp -d); json="${ARDUINOJSON:-}"; parts="signals alerts falls records demo family review nonsense screens"
+out=$(mktemp -d); json="${ARDUINOJSON:-}"; parts="signals alerts falls records demo family review nonsense screens rest restart"
 for d in "$HOME/OneDrive/Documents" "$HOME/Documents" "$HOME"; do [ -z "$json" ] && [ -d "$d/Arduino/libraries/ArduinoJson/src" ] && json="$d/Arduino/libraries/ArduinoJson/src"; done
 node tools/build_page.js || exit 1
 build() { clang++ -std=c++17 -O2 -Wall -Wno-dangling-else -D_CRT_SECURE_NO_WARNINGS -I "$json" "tests/$1.cpp" -o "$out/$1.exe"; }

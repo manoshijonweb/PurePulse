@@ -104,11 +104,14 @@ struct Oled : Chip {
   Oled() : Chip(0x3C) {}
   bool begin() {
     static const uint8_t START[] = {0xAE, 0xD5, 0x80, 0xA8, 0x3F, 0xD3, 0x00, 0x40, 0x8D, 0x14, 0x20, 0x00, 0xA1, 0xC8, 0xDA, 0x12, 0x81, 0x7F, 0xD9, 0xF1, 0xDB, 0x40, 0xA4, 0xA6, 0xAF};
-    for(uint8_t a : {0x3C, 0x3D}) { address = a; if(command(START, sizeof(START))) { bright = -1; for(uint8_t& s : shown) s = 0xA5; all = 8; return ok = true; } }
+    for(uint8_t a : {0x3C, 0x3D}) { address = a; if(command(START, sizeof(START))) { bright = -1; for(uint8_t& s : shown) s = 0xA5; all = 8; return ok = lit = true; } }
     return ok = false;
   }
   // Sends one of the 8 strips of the picture that changed, so the sensors never have to wait long
-  void show(const uint8_t* bits, uint8_t light) {
+  void show(const uint8_t* bits, uint8_t light, bool on) {
+    static const uint8_t ON[] = {0x8D, 0x14, 0xAF}, OFF[] = {0xAE, 0x8D, 0x10};                    // with the pump that makes its 8 V
+    if(on != lit) { if(command(on ? ON : OFF, 3)) lit = on; else ok = false; return; }
+    if(!on) return;
     if(light != bright) { const uint8_t c[] = {0x81, light}; if(command(c, 2)) bright = light; else ok = false; return; }
     for(int k = 0; k < 8; k++) {
       strip = (strip + 1) % 8;
@@ -123,6 +126,6 @@ struct Oled : Chip {
     }
   }
 private:
-  uint8_t shown[1024]; int strip = 0, all = 0, bright = -1;
+  uint8_t shown[1024]; int strip = 0, all = 0, bright = -1; bool lit = true;
   bool command(const uint8_t* c, size_t n) { Wire.beginTransmission(address); Wire.write((uint8_t)0); Wire.write(c, n); return Wire.endTransmission() == 0; }
 };

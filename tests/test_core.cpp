@@ -79,7 +79,6 @@ void records() {
     CHECK(b.post("/api/settings", "{\"wearer\":\" \xD8\xA3\xD9\x85\xD9\x8A \",\"phone\":\"+971 50-123\",\"people\":[{\"name\":\"Sara\"},{\"name\":\"Omar\"}]}") == 200, "settings");
     for(const char* bad : {"{\"people\":[{\"name\":\" \"}]}", "{\"people\":[{\"name\":\"A\"},{\"name\":\"a\"}]}", "{\"phone\":\"call me\"}", "{\"phone\":\"12345678901234567890\"}", "{\"wearer\":\"  \"}", "{oops", "{\"people\":[{\"name\":\"1\"},{\"name\":\"2\"},{\"name\":\"3\"},{\"name\":\"4\"},{\"name\":\"5\"},{\"name\":\"6\"},{\"name\":\"7\"}]}"}) CHECK(b.post("/api/settings", bad) == 400, "accepted: %s", bad);
     CHECK(b.c.mail.wearer == "\xD8\xA3\xD9\x85\xD9\x8A" && b.c.mail.phone == "+97150123" && b.c.mail.people.size() == 2, "a refused change was half taken over");
-    CHECK(b.post("/api/telegram", "{\"token\":\"123:abc/../x\"}") == 400, "odd token accepted"); CHECK(b.post("/api/telegram", "{\"token\":\"1234567:SECRETSECRETSECRETSECRET\"}") == 200, "telegram");
     CHECK(b.post("/api/wifi", "{\"ssid\":\"Home\",\"pass\":\"short\"}") == 400, "short password accepted"); CHECK(b.post("/api/wifi", "{\"ssid\":\"Home\",\"pass\":\"HIDDENPASS\"}") == 200, "wifi");
     for(const char* p : {"/api/live", "/api/settings", "/api/log", "/api/scan"}) { std::string t = b.get(p); CHECK(t.find("SECRET") == std::string::npos && t.find("HIDDEN") == std::string::npos && t.find(b.c.net.apPass) == std::string::npos, "%s gives away a password", p); }
     b.c.flush();
@@ -87,9 +86,9 @@ void records() {
   {
     Board b(disk);                                 // switched off and on again
     CHECK(b.alerts() == 1 && b.last()->how == H_WEARER && b.c.records.log[b.c.records.logCount - 1].kind == R_BOOT, "list lost: %d", b.c.records.logCount);
-    CHECK(b.c.records.slotCount == 1 && b.c.mail.people.size() == 2 && b.c.mail.zone == 330 && b.c.mail.token.size() == 32, "settings lost"); CHECK(b.c.mail.seen > 1798116000, "does not know when it was last on");
+    CHECK(b.c.records.slotCount == 1 && b.c.mail.people.size() == 2 && b.c.mail.zone == 330, "settings lost"); CHECK(b.c.mail.seen > 1798116000, "does not know when it was last on");
     std::string address = b.c.mail.topic, pass = b.c.net.apPass; b.hold(2200); CHECK(ALERT.id == 2, "alert numbers start again"); b.hold(200); b.c.flush();
-    CHECK(b.post("/api/clear") == 200, "clear"); b.run(1); b.c.flush(); Board x(disk); CHECK(x.c.mail.people.empty() && !x.alerts() && !x.c.records.slotCount && x.c.mail.token.empty(), "not everything was deleted"); CHECK(x.c.mail.topic == address && x.c.net.apPass == pass && x.c.net.ssid == "Home", "the address or the WiFi is gone");
+    CHECK(b.post("/api/clear") == 200, "clear"); b.run(1); b.c.flush(); Board x(disk); CHECK(x.c.mail.people.empty() && !x.alerts() && !x.c.records.slotCount, "not everything was deleted"); CHECK(x.c.mail.topic == address && x.c.net.apPass == pass && x.c.net.ssid == "Home", "the address or the WiFi is gone");
   }
   { // switched off in the middle of an alert: asks again under the same number, then tells
     MemoryDisk d; { Board b(d); b.connect(); b.run(15); b.s.fall = 1; b.run(4); CHECK(ALERT.asking(), "no question"); b.c.flush(); }
@@ -130,14 +129,14 @@ void family() {
   { // repeats until somebody answers, and the answer replaces the alarm
     Board b; b.connect(); b.run(2); CHECK(b.net.pushes.size() == 1 && b.net.pushes[0].later == "40m" && b.net.pushes[0].chain == "silent", "no message for a silent watch"); CHECK(!b.c.ready(), "nobody has shown that a phone rings");
     b.post("/api/sos", "{\"who\":\"Rosa\"}"); b.run(1); CHECK(b.net.loud() == 1 && b.net.last("alert").text.find("Rosa asked for help") != std::string::npos, "SOS from the page: %s", b.net.last("alert").text.c_str()); CHECK(b.last()->sent > 0 && !b.live("\"sent\":0"), "the page does not learn that it was sent");
-    b.run(299); CHECK(b.net.loud() == 5 && b.net.last("alert").text.find("Nobody has answered yet") == 0, "repeats in 5 minutes: %d", b.net.loud()); b.run(3300); CHECK(b.net.loud() >= 14 && b.net.loud() <= 16, "repeats in an hour: %d", b.net.loud());
+    b.run(299); CHECK(b.net.loud() == 6 && b.net.last("alert").text.find("Nobody has answered yet") == 0, "repeats in 5 minutes: %d", b.net.loud()); b.run(3300); CHECK(b.net.loud() >= 14 && b.net.loud() <= 16, "repeats in an hour: %d", b.net.loud());
     for(auto& m : b.net.pushes) CHECK(m.chain == "alert-1" || m.chain == "silent", "chain %s", m.chain.c_str());
     CHECK(b.net.last("silent").ms > b.ms - 1000000, "a long alert makes the watch look silent"); int asked = b.net.asked; b.run(600); CHECK(b.net.asked - asked < 600 / 5, "too many requests: %d in 10 minutes", b.net.asked - asked);
     b.net.tap("go 9 Omar"); b.run(8); CHECK(ALERT.open, "an answer to another alert"); b.net.tap("go 1 Sara"); b.run(8); CHECK(!ALERT.open && b.last()->how == H_ANSWERED, "answer lost");
     CHECK(b.net.last("alert").title == "Sara is going to Mum" && b.net.last("alert").priority == 3 && b.net.last("alert").buttons.empty(), "the others do not hear it: %s", b.net.last("alert").title.c_str());
     size_t n = b.net.pushes.size(); b.run(600); CHECK(b.net.pushes.size() - n <= 1, "goes on after the answer"); CHECK(b.net.host.empty(), "the line stays open"); }
   { // no internet at first: nothing is lost, and only the newest state is told
-    Board b; b.connect(); b.net.up = false; b.run(1); b.hold(2200); b.run(100); CHECK(b.live("\"sent\":0") && !b.net.loud(), "says it was sent"); b.net.up = true; b.run(32); CHECK(b.net.loud() == 1, "not sent when the internet is back: %d", b.net.loud());
+    Board b; b.connect(); b.net.up = false; b.run(1); b.hold(2200); b.run(100); CHECK(b.live("\"sent\":0") && !b.net.loud(), "says it was sent"); b.net.up = true; b.run(5); CHECK(b.net.loud() == 1, "not sent when the internet is back: %d", b.net.loud());
     b.net.up = false; b.hold(200); b.run(50); b.net.up = true; b.run(32); CHECK(b.net.last("alert").title.find("pressed") != std::string::npos && b.net.loud() == 1, "old news after new news"); }
   { // ntfy does not like something, or has too much to do
     Board b; b.connect(); b.net.picky = true; b.hold(2200); b.run(5); CHECK(b.net.loud() == 1 && b.net.last("alert").buttons.empty(), "no plain message instead"); }
@@ -152,17 +151,9 @@ void family() {
   { // silent watch, and back again
     Board b; b.connect(); b.run(1900); int n = 0; for(auto& m : b.net.pushes) n += m.later == "40m"; CHECK(n == 2, "refreshed %d times in half an hour", n); b.post("/api/settings", "{\"silent\":false}"); b.run(2); CHECK(b.net.cancelled == 1, "not cancelled");
     b.post("/api/settings", "{\"silent\":true}"); b.run(2); b.net.up = false; b.run(3000); b.net.up = true; b.run(35); bool back = false; for(auto& m : b.net.pushes) back |= m.title.find("on again") != std::string::npos; CHECK(back, "the family still thinks that the watch is silent"); }
-  { // Telegram as a second way
-    Board b; b.connect(); b.run(1); CHECK(b.post("/api/telegram", "{\"token\":\"1234567:abcdefghijklmnopqrstuvwxyz\"}") == 200, "token"); b.run(2); std::string code = b.c.mail.topic.substr(13); CHECK(b.get("/api/settings").find("\"bot\":\"ahana_family_bot\"") != std::string::npos, "bot name");
-    b.net.updates.push_back("\"message\":{\"chat\":{\"id\":5},\"from\":{\"first_name\":\"Thief\"},\"text\":\"/start abcd\"}"); b.net.updates.push_back("\"message\":{\"chat\":{\"id\":77},\"from\":{\"first_name\":\"Sara\"},\"text\":\"/start " + code + "\"}"); b.run(12);
-    CHECK(b.c.mail.chats.size() == 1 && b.c.mail.chats[0].name == "Sara" && b.c.ready() == 1, "joined: %d", (int)b.c.mail.chats.size()); size_t hello = b.net.chats.size();
-    b.hold(2200); b.run(5); CHECK(b.net.chats.size() == hello + 1 && b.net.chats.back().to == "77" && b.net.chats.back().bodies[0] == "go 1" && b.net.loud() == 1, "not both ways");
-    b.net.updates.push_back("\"callback_query\":{\"id\":\"1\",\"from\":{\"first_name\":\"Thief\"},\"message\":{\"chat\":{\"id\":5}},\"data\":\"go 1\"}"); b.run(20); CHECK(ALERT.open, "a stranger answered"); b.net.updates.push_back("\"callback_query\":{\"id\":\"2\",\"from\":{\"first_name\":\"Sara\"},\"message\":{\"chat\":{\"id\":77}},\"data\":\"go 1\"}"); b.run(20); CHECK(!ALERT.open && !strcmp(b.last()->who, "Sara"), "answer in Telegram");
-    b.run(3); CHECK(b.net.chats.back().text.find("Sara is going") == 0, "Telegram does not hear the answer"); b.c.flush(); Board again(b.disk); CHECK(again.c.mail.chats.size() == 1, "chats lost"); }
-  { // each way must work without the other
-    Board b; b.connect(); b.post("/api/telegram", "{\"token\":\"1234567:abcdefghijklmnopqrstuvwxyz\"}"); b.run(2); b.c.take({Found::JOINED, 0, "Sara", 77}); b.net.telegram = false; b.run(1); b.hold(2200); b.run(200); CHECK(b.net.loud() == 4 || b.net.loud() == 3, "Telegram blocked: %d", b.net.loud()); b.net.tap("go 1 Sara"); b.run(30); CHECK(!ALERT.open, "answer lost while Telegram is blocked"); }
-  { Board b; b.connect(); b.post("/api/telegram", "{\"token\":\"1234567:abcdefghijklmnopqrstuvwxyz\"}"); b.run(2); b.c.take({Found::JOINED, 0, "Sara", 77}); b.run(1); b.net.limit = true; b.hold(2200); b.run(5); CHECK(b.net.chats.size() && !b.live("\"sent\":0"), "ntfy blocked, and Telegram waits for it"); }
-  { Board b; b.connect(); b.net.refuse = true; b.post("/api/telegram", "{\"token\":\"1234567:abcdefghijklmnopqrstuvwxyz\"}"); b.run(3); CHECK(b.get("/api/settings").find("\"state\":3") != std::string::npos, "a refused token looks fine"); int asked = b.net.asked; b.run(60); CHECK(b.net.asked - asked < 5, "keeps asking with a refused token"); }
+  { // urgent: again after 20 and 40 seconds, then every minute. A mild reading: every minute
+    Board b; b.connect(); b.run(1); b.hold(2200); b.run(15); CHECK(b.net.loud() == 1, "too often: %d", b.net.loud()); b.run(30); CHECK(b.net.loud() == 3, "not again after 20 and 40 seconds: %d", b.net.loud()); b.run(45); CHECK(b.net.loud() == 3, "too often: %d", b.net.loud()); b.run(15); CHECK(b.net.loud() == 4, "not again after a minute: %d", b.net.loud()); }
+  { Board b; b.connect(); b.run(15); b.s.spo2 = 89; for(int i = 0; i < 900 && !ALERT.told; i++) b.run(0.1f); CHECK(ALERT.told && isReading(ALERT.kind) && !isFloor(ALERT.kind), "no mild alert"); b.run(50); CHECK(b.net.loud() == 1, "a mild reading rings too often: %d", b.net.loud()); b.run(15); CHECK(b.net.loud() == 2, "a mild reading is not repeated: %d", b.net.loud()); }
   { // evening message, only on a day without alerts
     for(int alarm = 0; alarm < 2; alarm++) { Board b; b.connect(); b.post("/api/time", "{\"t\":1798141500,\"zone\":0}"); if(alarm) { b.hold(2200); b.hold(200); } b.run(1600); int n = 0; for(auto& m : b.net.pushes) n += m.chain == "note"; CHECK(n == !alarm, "evening message: %d", n); } }
   { Board b; b.connect(); b.c.setBattery(18); b.c.setBattery(17); b.run(2); int n = 0; for(auto& m : b.net.pushes) n += m.title.find("charging") != std::string::npos; CHECK(n == 1, "low battery: %d", n); }
@@ -170,16 +161,9 @@ void family() {
 
 // What an independent review found
 void review() {
-  const char* token = "{\"token\":\"1234567:abcdefghijklmnopqrstuvwxyz\"}";
   for(int note = 0; note < 3; note++) {            // a line after the open alert must not hide it after a restart, and the family is told again
     MemoryDisk d; { Board b(d); b.connect(); b.run(15); b.hold(2200); b.run(2); if(note == 1) b.c.setBattery(15); if(note == 2) b.c.take({Found::PHONE_OK, 0, "Sara"}); b.c.flush(); }
     Board b(d); CHECK(ALERT.open && ALERT.id == 1 && ALERT.told, "alert forgotten after a restart (%d)", note); b.connect(); b.run(2); CHECK(b.net.loud() == 1 && b.alerts() == 1, "not told again: %d", b.net.loud()); b.hold(200); b.run(2); CHECK(b.net.last("alert").title.find("pressed") != std::string::npos, "the press after a restart stays secret"); }
-  { MemoryDisk d; { Board b(d); b.connect(); b.post("/api/telegram", token); b.run(2); b.c.take({Found::JOINED, 0, "Sara", 77}); b.run(1); b.hold(2200); b.run(1); b.c.flush(); }
-    Board b(d); b.connect(); b.net.limit = true; b.run(10); CHECK(b.net.chats.size(), "Telegram does not start after a restart while ntfy fails"); }
-  { // strangers write a lot to the bot
-    Board b; b.connect(); b.post("/api/telegram", token); b.run(2); b.c.take({Found::JOINED, 0, "Sara", 77}); b.run(1); b.hold(2200); b.run(2);
-    for(int i = 0; i < 12; i++) b.net.updates.push_back("\"message\":{\"chat\":{\"id\":5},\"from\":{\"first_name\":\"X\"},\"text\":\"" + std::string(i == 5 ? 20000 : 1000, 'a') + "\"}");
-    b.net.updates.push_back("\"callback_query\":{\"id\":\"2\",\"from\":{\"first_name\":\"Sara\"},\"message\":{\"chat\":{\"id\":77}},\"data\":\"go 1\"}"); b.run(120); CHECK(!ALERT.open, "long messages of strangers block the answer"); }
   { Board b; b.connect(); b.run(5); b.hold(2200); b.run(3600); int n = b.net.loud(); b.hold(2200); b.run(1); CHECK(b.net.loud() == n + 1, "called for help again, and nothing happened"); }
   { // oxygen that goes up and down around the limit all night
     Board b; b.connect(); b.run(15); for(int i = 0; i < 40; i++) { b.s.spo2 = 90; b.run(60); b.s.spo2 = 96; b.run(90); } CHECK(b.net.pushes.size() < 25, "%d messages in 100 minutes", (int)b.net.pushes.size()); CHECK(b.told() >= 2, "it stays quiet for ever: %d", b.told()); }
@@ -190,9 +174,9 @@ void review() {
 // Nonsense from the network must never stop the watch
 void nonsense() {
   Board b; b.connect(); uint32_t seed = 5; auto rnd = [&](int n) { seed = seed * 1103515245u + 12345u; return (int)((seed >> 12) % n); };
-  const char* paths[] = {"/api/time", "/api/answer", "/api/sos", "/api/settings", "/api/test", "/api/demo", "/api/press", "/api/wifi", "/api/telegram", "/api/clear", "/api/buzz", "/api/live", "/api/log", "/api/history", "/api/scan", "/", "/api/", ""};
+  const char* paths[] = {"/api/time", "/api/answer", "/api/sos", "/api/settings", "/api/test", "/api/demo", "/api/press", "/api/wifi", "/api/clear", "/api/buzz", "/api/live", "/api/log", "/api/history", "/api/scan", "/", "/api/", ""};
   const char* bits[] = {"{", "}", "[", "]", "\"", ":", ",", "\"people\"", "\"name\"", "\"who\"", "\"id\"", "\"t\"", "\"zone\"", "\"wearer\"", "\"phone\"", "\"token\"", "\"ssid\"", "\"pass\"", "\"play\"", "\"fall\"", "\"normal\"", "null", "true", "-1", "1e99", "1798117000", "\"\\u0000\"", "\"\xFF\xFE\"", "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"", " "};
-  for(int i = 0; i < 40000; i++) { std::string body; for(int k = rnd(14); k > 0; k--) body += bits[rnd(30)]; Reply r = b.c.handle(rnd(4) ? "POST" : "GET", paths[rnd(18)], rnd(2) ? "w=99999999999" : "", body.c_str()); CHECK(r.code == 200 || r.code == 400 || r.code == 404 || r.code == 409, "code %d", r.code); if(i % 40 == 0) b.run(0.1f); }
+  for(int i = 0; i < 40000; i++) { std::string body; for(int k = rnd(14); k > 0; k--) body += bits[rnd(sizeof(bits) / sizeof(*bits))]; Reply r = b.c.handle(rnd(4) ? "POST" : "GET", paths[rnd(sizeof(paths) / sizeof(*paths))], rnd(2) ? "w=99999999999" : "", body.c_str()); CHECK(r.code == 200 || r.code == 400 || r.code == 404 || r.code == 409, "code %d", r.code); if(i % 40 == 0) b.run(0.1f); }
   for(int i = 0; i < 3000; i++) { std::string t; for(int k = rnd(40); k > 0; k--) t += (char)(rnd(3) ? 32 + rnd(95) : rnd(256)); b.net.tap(rnd(2) ? t : "go " + std::to_string(rnd(9)) + " " + t); if(i % 30 == 0) b.run(0.5f); }
   b.post("/api/demo", "{\"play\":\"stop\"}"); b.run(5); CHECK(b.get("/api/live").size() > 100, "stopped answering");
 }
@@ -218,8 +202,39 @@ void screens() {
   { Board b; b.connect(); b.run(5); int bright = Screen::light(b.c, b.ms); b.run(60); int later = Screen::light(b.c, b.ms); CHECK(bright > later && later > 0, "does not save the battery: %d %d", bright, later); b.hold(2200); CHECK(Screen::light(b.c, b.ms) == 255, "dark in an alert"); }
 }
 
+// What the list of events must tell after a restart, and how fast an alert is tried again
+void restart() {
+  auto started = [](Core& c) { std::string s; for(int i = 0; i < c.records.logCount; i++) if(c.records.log[i].kind == R_BOOT) s = c.records.log[i].who; return s; };
+  { Board b; Core& c = *new Core; c.begin(&b.disk, 2, dice, "message hung"); CHECK(started(c) == "message hung" && c.handle("GET", "/api/log", "", "").body.find("message hung") != std::string::npos, "the reason of the start is lost: %s", started(c).c_str()); delete &c; }
+  { Board b; b.connect(); b.run(5); b.hold(2300); b.run(2); b.c.flush(); CHECK(ALERT.open, "no alert"); Core& c = *new Core; c.begin(&b.disk, 2, dice, "message hung"); CHECK(c.guard.alert.open && c.guard.alert.kind == R_SOS && started(c) == "message hung", "a hang in an alert leaves no trace, or ends it"); delete &c; }
+  { Board b; b.connect(); b.run(5); b.net.up = false; b.hold(2300); b.run(150); CHECK(!b.net.loud(), "told without internet"); b.net.up = true; uint32_t back = b.ms; while(!b.net.loud() && b.ms - back < 60000) b.run(0.1f); CHECK(b.ms - back <= 4500, "the internet was back for %u ms before the family was told", b.ms - back); }
+  { // a failing try takes 9 seconds
+    Board b; b.connect(); b.run(5); b.net.slow = 9000; b.net.up = false; b.hold(2300); b.run(120); b.net.up = true; uint32_t back = b.ms; while(!b.net.loud() && b.ms - back < 90000) b.run(0.1f); CHECK(b.ms - back <= 14000, "%u ms until the message left", b.ms - back); }
+}
+
+// Not worn: it rests, but must not miss anything, because a person who lies still looks the same
+void rest() {
+  const float WAIT = Limit::REST_SECONDS + 5;
+  auto laid = [&](Board& b) { b.s.finger = false; b.lie(WAIT, 0, 0, 1); CHECK(b.c.rest, "does not rest on a table"); };
+  { Board b; b.connect(); b.s.finger = false; b.lie(Limit::REST_SECONDS - 10, 0, 0, 1); CHECK(!b.c.rest && !b.live("\"rest\""), "rests too early"); b.lie(15, 0, 0, 1); CHECK(b.c.rest && b.live("\"rest\":17981"), "does not rest");
+    b.c.view = 2; b.lie(0.3f, 0.7f, 0, 0.7f); CHECK(!b.c.rest && !b.c.view && !b.live("\"rest\""), "putting it on does not wake it"); CHECK(Screen::light(b.c, b.ms) == 200, "still dark after waking"); b.lie(WAIT, 0.7f, 0, 0.7f); CHECK(b.c.rest, "does not rest again"); }
+  { Board b; laid(b); for(int k = 0; k < 20; k++) { b.lie(0.03f, 0, 0, 2.5f); b.lie(20, 0, 0, 1); } CHECK(b.c.rest && !b.alerts(), "knocks on the table wake it"); }
+  { Board b; b.run(WAIT * 2); CHECK(!b.c.rest, "rests with a finger on the sensor"); }
+  { Board b; laid(b); b.s.finger = true; b.run(1); CHECK(!b.c.rest, "a finger does not wake it"); b.run(14); const PpgReading& r = b.c.ppg.now; CHECK(r.hrOk && r.spo2Ok && fabsf(r.hr - b.s.hr) < 3 && fabsf(r.spo2 - b.s.spo2) < 1.5f, "wrong after waking: %.0f %.0f", r.hr, r.spo2); }
+  { Board b; laid(b); int v = b.c.view; b.hold(200); b.run(1); CHECK(!b.c.rest && b.c.view == v && !b.alerts(), "the first press must only wake it"); b.hold(200); CHECK(b.c.view == v + 1, "the second press does nothing"); }
+  { Board b; b.connect(); laid(b); b.hold(2300); b.run(3); CHECK(!b.c.rest && ALERT.kind == R_SOS && ALERT.told && b.net.loud() == 1, "the button does not call for help at rest"); }
+  { Board b; b.connect(); laid(b); b.post("/api/sos", "{\"who\":\"Sara\"}"); b.run(1); CHECK(!b.c.rest && ALERT.told, "help from a phone does not wake it"); }
+  { Board b; b.connect(); laid(b); b.s.fall = 1; b.run(12); CHECK(!b.c.rest && ALERT.kind == R_FALL && b.told() == 1 && b.net.loud() == 1, "a fall at rest is missed"); b.lie(WAIT * 3, 1, 0, 0); CHECK(!b.c.rest && ALERT.open, "goes dark while help is needed"); }
+  { Board b; b.connect(); b.watched = false; b.s.finger = false; b.lie(3 * 3600, 0, 0, 1); int n = 0; uint32_t was = 0, gap = 0; for(auto& m : b.net.pushes) if(m.later == "40m") { n++; if(was) gap = std::max(gap, m.ms - was); was = m.ms; }
+    CHECK(b.c.rest && n >= 8 && gap < 1500000, "the family would hear that the watch is silent: %d %u", n, gap); }
+  { Board b; b.s.finger = false; b.motion = false; b.run(WAIT * 2); CHECK(!b.c.rest, "rests without a movement sensor"); }
+  { Board b; laid(b); b.motion = false; b.run(3); CHECK(!b.c.rest, "stays dark although the movement sensor is gone"); }
+  { Board b; b.connect(); b.s.finger = false; for(int i = 0; i < 8; i++) { b.get("/api/settings"); b.lie(100, 0, 0, 1); } CHECK(!b.c.rest, "rests while Setup is open"); }
+  { Board b; b.connect(); laid(b); b.get("/api/settings"); b.get("/api/live"); b.lie(5, 0, 0, 1); CHECK(b.c.rest, "a look at the page lights up the bedroom"); b.post("/api/demo", "{\"play\":\"normal\"}"); b.run(2); CHECK(!b.c.rest, "the demo stays dark"); }
+}
+
 int main(int argc, char** argv) {
-  std::map<std::string, void (*)()> all = {{"signals", signals}, {"alerts", alerts}, {"falls", falls}, {"records", records}, {"demo", demo}, {"family", family}, {"review", review}, {"nonsense", nonsense}, {"screens", screens}};
+  std::map<std::string, void (*)()> all = {{"signals", signals}, {"alerts", alerts}, {"falls", falls}, {"records", records}, {"demo", demo}, {"family", family}, {"review", review}, {"nonsense", nonsense}, {"screens", screens}, {"rest", rest}, {"restart", restart}};
   for(auto& t : all) if(argc < 2 || t.first == argv[1]) { printf("%s\n", t.first.c_str()); t.second(); }
   printf("%d passed, %d failed\n", passed, failed);
   return failed != 0;

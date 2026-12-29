@@ -17,7 +17,7 @@ struct Spot  { std::string ssid; int rssi; bool open; };                        
 struct Core final : Guard::Listener {
   Ppg ppg; Motion motion; Guard guard; Records records; Synth synth;
   Mail mail; uint32_t mailRev = 1;                 // what the courier needs. The number goes up when it changed
-  struct { std::string ssid, pass, apPass, bot; } net;                                   // never sent to a page
+  struct { std::string ssid, pass, apPass; } net;                                   // never sent to a page
   uint32_t wifiRev = 1;                            // goes up when the home WiFi was changed
 
   // Told by the hardware side
@@ -27,7 +27,7 @@ struct Core final : Guard::Listener {
   std::string why, address, wifiName;              // why it cannot connect, the address on the home WiFi, the name of the own WiFi
   std::vector<Spot> spots; bool scanning = false; uint32_t scannedAt = 0;                // scanning: a page is waiting for a search
   uint32_t lastAsked = 0;                          // when a page last asked for news, in ms
-  uint32_t joinAt = 0;                             // when Setup was last open, in ms
+  uint32_t setupAt = 0;                             // when Setup was last open, in ms
 
   uint32_t up = 1;                                 // seconds since start
   bool demo = false;
@@ -38,15 +38,19 @@ struct Core final : Guard::Listener {
   int  view = 0;                                   // changes with every short press
   uint32_t sentAt = 0;                             // seconds since start, 0 = no message about this alert has left yet
 
-  void begin(Disk* d, uint32_t boot, uint32_t (*random)()) {
+  // Nothing has moved for a while, so maybe nobody wears the watch: the display, the red light and the own WiFi go off.
+  // Falls, the button and the messages go on, because somebody who lies very still looks the same from here.
+  bool rest = false;
+  void wake() { idle = 0; if(rest) { rest = false; view = 0; touched = nowMs; ppg.restart(); } }
+
+  void begin(Disk* d, uint32_t boot, uint32_t (*random)(), const char* why = "") {      // why: why the watch has started
     disk = d; bootId = boot;
     guard.out = this;
     std::string s; JsonDocument j;
     if(read("settings", s) && !deserializeJson(j, s)) apply(j.as<JsonObjectConst>(), true);
     if(read("net", s) && !deserializeJson(j, s)) {
-      net.ssid = j["ssid"] | ""; net.pass = j["pass"] | ""; net.apPass = j["ap"] | ""; net.bot = j["bot"] | "";
-      mail.topic = j["topic"] | ""; mail.token = j["token"] | "";
-      for(JsonObjectConst c : j["chats"].as<JsonArrayConst>()) mail.chats.push_back({c["id"] | 0LL, c["name"] | ""});
+      net.ssid = j["ssid"] | ""; net.pass = j["pass"] | ""; net.apPass = j["ap"] | "";
+      mail.topic = j["topic"] | "";
     }
     bool fresh = false;
     if(net.apPass.size() < 8) { net.apPass.clear(); for(int i = 0; i < 8; i++) net.apPass += '0' + random() % 10; fresh = true; }
@@ -55,7 +59,6 @@ struct Core final : Guard::Listener {
       fresh = true;
     }
     if(fresh) saveNet();
-    if(mail.token.size() && net.bot.size()) botState = 2;
     online = net.ssid.empty() ? 0 : 1;
 
     d->remove("events"); d->remove("notes");       // from earlier versions
@@ -65,7 +68,7 @@ struct Core final : Guard::Listener {
     guard.tick(0, up);
     const Record* last = records.alert(records.lastId());
     if(last && last->how == H_OPEN) guard.resume(last->id, (Reason)last->kind, last->told > 0);
-    else records.add(R_BOOT, up);
+    if(!last || last->how != H_OPEN || *why) records.add(R_BOOT, up, 0, why);
   }
 
   // ---------------- SENSORS ----------------
@@ -87,6 +90,7 @@ struct Core final : Guard::Listener {
     if(down != raw) { raw = down; return; }        // the same twice in a row, or it was only a contact bouncing
     if(down && !wasDown) {
       downAt = touched = ms; used = called = false;
+      if(rest) { wake(); used = true; }            // the first press only wakes it. Holding it still calls for help
       // Nobody can answer in 0.7 s: it was the fall itself that pressed the button
       if(guard.alert.asking()) { used = true; if(ms - askedAt > 700) press(); }
     }
@@ -107,7 +111,7 @@ struct Core final : Guard::Listener {
       if(ms - sampleAt > 1000) sampleAt = ms - 1000;
       while(ms - sampleAt >= 10) { sampleAt += 10; synth.next(); ppg.push(synth.red, synth.ir); moved(synth.x, synth.y, synth.z, synth.gx, 0, 0); }
     } else sampleAt = ms;
-    if(ms - lookAt >= (uint32_t)Ppg::EVERY) { lookAt = ms; ppg.analyze(motion.moving()); }
+    if(ms - lookAt >= (uint32_t)Ppg::EVERY) { lookAt = ms; ppg.analyze(motion.moving()); if(ppg.now.finger) wake(); }
     if(ms - secondAt > 10000) secondAt = ms - 1000;
     while(ms - secondAt >= 1000) { secondAt += 1000; up++; guard.tick(ms, up); second(); }
     guard.tick(ms, up);
@@ -141,7 +145,7 @@ struct Core final : Guard::Listener {
     if(step != Guard::ENDED) { r->sent = 0; sentAt = 0; }
     records.changed();
 
-    touched = nowMs;
+    wake(); touched = nowMs;
     if(step == Guard::ASKED) { askedAt = buzzedAt = nowMs; used = true; buzz(3, 300); return; }       // used: a button that is down already is no answer
     motion.cancelFall(step == Guard::ENDED);       // an answered question makes the watch a little less sensitive for some hours
     if(step == Guard::TOLD) buzz(1, 900);
@@ -155,21 +159,11 @@ struct Core final : Guard::Listener {
     else if(f.what == Found::GOING)       { if(!demo) guard.answer(f.id, shorten(f.who.c_str(), 23).c_str()); }
     else if(f.what == Found::TEST_SENT)   testState = 2;
     else if(f.what == Found::TEST_FAILED) testState = 3;
-    else if(f.what == Found::BOT_OK)      { net.bot = f.who; botState = 2; joinAt = nowMs; settingRev++; saveNet(); }
-    else if(f.what == Found::BOT_REFUSED) { botState = 3; settingRev++; }
     else if(f.what == Found::PHONE_OK)    proved(shorten(f.who.c_str(), 23));
-    else if(f.what == Found::JOINED || f.what == Found::LEFT) {
-      auto& c = mail.chats;
-      for(size_t i = 0; i < c.size(); i++) if(c[i].id == f.chat) c.erase(c.begin() + i--);
-      std::string name = shorten(f.who.c_str(), 23);
-      if(f.what == Found::JOINED && c.size() < 8) { c.push_back({f.chat, name}); records.add(R_PHONE_OK, up, 0, name.c_str()); }
-      settingRev++; mailRev++; saveNet();
-    }
   }
   // How many people have shown that their phone rings
   int ready() const {
     int n = 0; for(auto& p : mail.people) n += p.ok > 0;
-    for(auto& c : mail.chats) { bool counted = false; for(auto& p : mail.people) counted |= p.ok && same(p.name, c.name); n += !counted; }
     return n;
   }
   // Is it a good moment to connect ahead?
@@ -185,7 +179,7 @@ struct Core final : Guard::Listener {
       if(p == "/api/live")     return live(number(query, "w", 0));
       if(p == "/api/log")      return logList();
       if(p == "/api/history")  return {200, "application/octet-stream", "", true};
-      if(p == "/api/settings") { joinAt = nowMs; return {200, JSON, settingText(false)}; }
+      if(p == "/api/settings") { setupAt = nowMs; return {200, JSON, settingText(false)}; }
       if(p == "/api/scan")     return scanList();
       return fail(404, "not found");
     }
@@ -239,20 +233,12 @@ struct Core final : Guard::Listener {
       net.ssid = ssid; net.pass = pass; online = ssid.empty() ? 0 : 1; why = address = ""; wifiRev++; settingRev++; saveNet();
       return ok();
     }
-    if(p == "/api/telegram") {
-      std::string token = shorten(in["token"] | "", 100);
-      size_t colon = token.find(':');
-      if(token.size() && (colon == std::string::npos || colon < 5 || token.size() < 30 || !plain(token))) return fail(400, "that does not look like a bot token");
-      if(token != mail.token) { mail.chats.clear(); net.bot.clear(); }
-      mail.token = token; botState = token.empty() ? 0 : 1; mailRev++; settingRev++; saveNet();
-      return ok();
-    }
     if(p == "/api/clear") {
       if(demo) return fail(409, "stop the demo first");
       if(guard.alert.open) return fail(409, "an alert is open");
       for(const char* f : {"settings", "log", "history"}) disk->remove(f);
       Mail old = mail; mail = Mail(); mail.topic = old.topic; mail.zone = old.zone; mail.zoneKnown = old.zoneKnown; mail.test = old.test; mail.alert.rev = old.alert.rev; mail.note.rev = old.note.rev;
-      net.bot = ""; botState = 0; records.clear(); guard.reset(); settingRev++; mailRev++; saveSettings = true; saveNet();
+      records.clear(); guard.reset(); settingRev++; mailRev++; saveSettings = true; saveNet();
       return ok();
     }
     return fail(404, "not found");
@@ -262,12 +248,16 @@ private:
   static constexpr const char* JSON = "application/json";
   Disk* disk = nullptr;
   uint32_t bootId = 0, nowMs = 0, secondAt = 0, sampleAt = 0, lookAt = 0, downAt = 0, buzzAt = 0, askedAt = 0, buzzedAt = 0, demoFor = 0, settingRev = 1, knocks = 0, knockAt = 0;
-  uint32_t buzzes = 0, buzzOn = 0, offFor = 0, dailyFor = 0;
+  uint32_t buzzes = 0, buzzOn = 0, offFor = 0, dailyFor = 0, idle = 0;              // idle: seconds without a movement
   bool started = false, raw = false, wasDown = false, used = false, called = false, shaking = false, lowTold = false, wasWorn = false, saveSettings = false, saveNetNow = false;
-  int  testState = 0, botState = 0;                // test: 0 none, 1 on its way, 2 sent, 3 failed. bot: 0 none, 1 checking, 2 works, 3 refused
+  float held[3] = {}; int jolt = 0;                // how the watch was held when it last moved
+  int  testState = 0;                              // 0 none, 1 on its way, 2 sent, 3 failed
 
   void moved(float x, float y, float z, float gx, float gy, float gz) {
     motion.push(x, y, z, gx, gy, gz, shaking);
+    float a = x - held[0], b = y - held[1], c = z - held[2];
+    if(a * a + b * b + c * c < Limit::WAKE_G * Limit::WAKE_G) jolt = 0;          // a knock on the table is over sooner
+    else if(++jolt >= 5) { jolt = 0; held[0] = x; held[1] = y; held[2] = z; wake(); }
     FallNews n = motion.news();
     if(n == FALL_SUSPECTED) guard.fall(motion.sinceHit());
     if(n == FALL_GOT_UP)    guard.gotUp();
@@ -295,6 +285,10 @@ private:
     if(demo && (++demoFor > 1800 || nowMs - lastAsked > 20000)) stopDemo();       // a forgotten demo: the watch must look after somebody
     if(demo && scenario == "low" && synth.spo2 > 90) synth.spo2 -= 0.5f;
     daily();
+
+    if(demo || !hasMotion || !motion.present || guard.alert.open) wake();         // without the movement sensor nobody can tell
+    else if(motion.moving() > 0 || (setupAt && nowMs - setupAt < 600000)) idle = 0;             // Setup is open: do not take the WiFi away
+    else if(++idle >= (uint32_t)Limit::REST_SECONDS) rest = true;
   }
 
   // One quiet message in the evening of a day without alerts. It also shows that the way to the phones works.
@@ -395,6 +389,7 @@ private:
     d["net"] = online; d["why"] = why; d["address"] = address; d["ready"] = ready(); d["test"] = testState;
     d["light"] = hasPpg || demo; d["motion"] = hasMotion || demo; d["screen"] = hasScreen;
     if(battery >= 0) d["battery"] = battery;
+    if(rest) d["rest"] = c.at(up - idle);          // since when nothing has moved
     if(motion.last.count) {
       const FallCheck& f = motion.last; JsonObject o = d["knock"].to<JsonObject>();
       o["t"] = c.at(knockAt); o["hit"] = one(f.hit); o["angle"] = (int)(f.angle + 0.5f); o["drop"] = f.drop; o["still"] = f.still; o["fall"] = f.fall;
@@ -438,13 +433,10 @@ private:
     for(auto& p : mail.people) { JsonObject o = a.add<JsonObject>(); o["name"] = p.name; o["ok"] = p.ok; }
     if(file) { if(mail.zoneKnown) d["zone"] = mail.zone; return text(d); }
     d["topic"] = mail.topic; d["wifi"] = net.ssid; d["wifiName"] = wifiName;
-    d["telegram"]["state"] = botState; d["telegram"]["bot"] = net.bot; d["telegram"]["code"] = mail.topic.substr(mail.topic.rfind('-') + 1);
-    JsonArray c = d["telegram"]["chats"].to<JsonArray>(); for(auto& x : mail.chats) c.add(x.name);
     return text(d);
   }
   std::string netText() {
-    JsonDocument n; n["ssid"] = net.ssid; n["pass"] = net.pass; n["ap"] = net.apPass; n["topic"] = mail.topic; n["token"] = mail.token; n["bot"] = net.bot;
-    JsonArray a = n["chats"].to<JsonArray>(); for(auto& c : mail.chats) { JsonObject o = a.add<JsonObject>(); o["id"] = c.id; o["name"] = c.name; }
+    JsonDocument n; n["ssid"] = net.ssid; n["pass"] = net.pass; n["ap"] = net.apPass; n["topic"] = mail.topic;
     return text(n);
   }
   void saveNet() { saveNetNow = true; }

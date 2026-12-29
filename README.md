@@ -42,4 +42,4 @@ ESP32-C3 SuperMini, MPU6050 (movement), MAX30102 (pulse and oxygen), 0.96 inch O
 | `tests/` | Tests for a PC: `sh tests/run.sh` |
 | `tools/` | Small helpers, for example to pack the page |
 
-The page talks only to the watch. Alerts go through the free service [ntfy.sh](https://ntfy.sh), and through Telegram if you switch it on.
+The page talks only to the watch. Alerts go through the free service [ntfy.sh](https://ntfy.sh).

@@ -10,24 +10,23 @@
 
   const STEPS = [
     [1, "Names", `<form id="f1"><label for="wearer">Who wears the watch?</label><input id="wearer" maxlength="20" autocomplete="off"><fieldset><legend>Who should it ring?</legend><div id="fam"></div>${button("add", "Add another person")}</fieldset>
-      <fieldset id="mine"><legend>Who uses this phone?</legend><div id="me"></div></fieldset><label for="tel">Phone number of the wearer<small>For the Call button in an alert. Can stay empty.</small></label><input id="tel" type="tel" maxlength="20" autocomplete="off"><button class="btn main">Save</button>${STATUS}</form>`],
+      <fieldset id="mine"><legend>Who uses this phone?</legend><div id="me"></div></fieldset><label for="tel">Phone number of the wearer<small>For the Call button in an alert. Optional.</small></label><input id="tel" type="tel" maxlength="20" autocomplete="off"><button class="btn main">Save</button>${STATUS}</form>`],
     [2, "Home WiFi", `<p id="net" role="status"></p><div id="wifi"></div>${STATUS}`],
     [3, "Make the phones ring", `<div id="offline"></div><ol><li><h3>Get the free app ntfy</h3>${get(KINDS[0])}</li>
       <li><h3>Add the secret address</h3>${android ? `<a class="btn" id="direct">Add it to ntfy</a><p>Or tap + in ntfy and type this. Keep it in the family.</p>` : "<p>In ntfy, tap + and type this. Keep it in the family.</p>"}<p class="code" id="topic"></p>${button("copy", "Copy the address")}</li>
       <li><h3>Make it loud</h3>${loud(KINDS[0])}<details><summary>On ${KINDS[1]}</summary>${get(KINDS[1]) + loud(KINDS[1])}</details></li>
-      <li><h3>Try it</h3><p>When a phone rings, tap your name in the message.</p>${button("test", "Ring all phones now", "main") + STATUS}<ul id="oks"></ul></li>
+      <li><h3>Try it</h3><p>When a phone rings, tap your name in the message. Wait a few minutes between tests, or iPhones may ring late.</p>${button("test", "Ring all phones now", "main") + STATUS}<ul id="oks"></ul></li>
       <li><h3>Do the same on every phone</h3><a class="btn" id="wa">Send these steps by WhatsApp</a><a class="btn" id="sms">Send these steps by SMS</a></li></ol>`],
-    [4, "Telegram, a second way", `<div id="tg"></div>${STATUS}`],
     ["watch", "The watch", `<p>To ask for help, hold the red button for 2 seconds. When the watch asks "Are you OK?", any press means OK.</p>${button("buzz", "Test vibration") + STATUS}<p id="parts"></p>${tick("silent", "Tell the family when the watch goes silent") + tick("daily", "A quiet message every evening that all is well")}<p id="knock"></p>`],
     ["phone", "This phone", tick("sound", "Sound an alarm while this page is open") + tick("helper", "Open with the helper screen") + `<a class="btn" href="#helper">Show the helper screen</a>`],
-    ["demo", "Demo", `<p>Made-up numbers on every phone, to try things out. Meanwhile the watch looks after nobody.</p>${button("demo", "") + STATUS}`],
+    ["demo", "Demo", `<p>Made-up numbers to try things out. Meanwhile the watch looks after nobody.</p>${button("demo", "") + STATUS}`],
     ["clear", "Delete everything", `<p>Deletes names, readings and history. The WiFi and the secret address stay.</p>${button("clear", "Delete everything", "red") + STATUS}`],
   ];
 
   let filled, dirty, me, wifi, asked, tested, sure;
   const tell = (e, text) => say(e.closest(".step").querySelector("[role=status]:not([id])"), text);
   /* Asks the watch to do something. Its own words are shown when it says no. */
-  const run = async (e, path, body, done) => { tell(e, "One moment."); const why = await W.post(path, body); tell(e, why ? `That did not work: ${why}.` : done); return !why; };
+  const run = async (e, path, body, done) => { tell(e, "Telling the watch..."); const why = await W.post(path, body); tell(e, why ? `That did not work: ${why}.` : done); return !why; };
 
   /* ---------- names ---------- */
   const rows = () => [...document.querySelectorAll("#fam input")].map(e => e.value.trim());
@@ -69,16 +68,11 @@
     if (await run(form, "/api/wifi", { ssid: name, pass: $("pass").value }, "")) { Object.assign(wifi, { name, sent: Date.now() }); PP.draw(); }
   }
 
-  /* ---------- telegram, and the text to send on ---------- */
-  function telegram(t) {
-    const link = `https://t.me/${t.bot}?start=${t.code}`;
-    return t.state === 1 ? "<p>Asking Telegram about the token.</p>" : t.state === 2 ? `<p>It works. Each person opens this link once and presses Start.</p><p class="code">${esc(link)}</p>${button("copy", "Copy the link")}<p>Joined: ${esc(list(t.chats)) || "nobody yet"}.</p>${button("notg", "Stop using Telegram", "line")}`
-      : `<p>Only for families who use Telegram.</p><form id="f4"><label for="token">Write to @BotFather in Telegram, send /newbot, and paste its token here</label><input id="token" autocomplete="off" autocapitalize="none"><button class="btn">Save</button></form>${t.state ? "<p>Telegram refused this token. Please copy it again.</p>" : ""}`;
-  }
+  /* ---------- the text to send on ---------- */
   const letter = s => encodeURIComponent(`When ${s.wearer} falls, your phone can ring. Please do this once:\n1. Get the free app ntfy.\n${KINDS.map(k => `${k}: ${APP[k][0]}`).join("\n")}\n2. In ntfy, tap + and add this address: ${s.topic}\n3. Make it loud.\n${KINDS.map(k => `${k}: ${APP[k][1]}`).join("\n")}\n4. When a test message comes, tap your name in it.\nPlease keep the address in the family.`);
 
   /* ---------- the page ---------- */
-  const steps = () => { const d = W.live; return { 1: W.settings.people.length > 0, 2: d.net === 3, 3: d.ready > 0, 4: W.settings.telegram.state === 2 }; };
+  const steps = () => { const d = W.live; return { 1: W.settings.people.length > 0, 2: d.net === 3, 3: d.ready > 0 }; };
   function open(k, jump) {
     asked = ""; document.querySelectorAll(".step").forEach(e => { e.open = e.id === "s" + k; });
     if (jump && $("s" + k)) { $("s" + k).firstChild.focus({ preventScroll: true }); $("s" + k).scrollIntoView(); }
@@ -96,7 +90,6 @@
       const t = document.createElement("textarea"); t.value = b.previousElementSibling.textContent; t.readOnly = true; t.style.cssText = "position:fixed;top:0;opacity:0"; document.body.append(t); t.select(); t.setSelectionRange(0, 999);
       let ok; try { ok = document.execCommand("copy"); } catch (e) { /* then by hand */ } t.remove(); b.textContent = ok ? "Copied" : "Hold your finger on it to copy";
     },
-    notg: b => run(b, "/api/telegram", { token: "" }, ""),
     look, again: () => type(W.settings.wifi), net(b, i) { type(b.dataset.do === "net" ? "" : wifi.nets[i].ssid); },
     peek(b) { const p = $("pass"), show = p.type !== "text"; p.type = show ? "text" : "password"; b.textContent = show ? "Hide" : "Show"; },
     open: (b, k) => open(k, 1),
@@ -108,23 +101,23 @@
       filled = dirty = tested = sure = 0; wifi = {}; asked = part || "?";
       main.innerHTML = `<p id="lead"></p><div class="group">` + STEPS.map(([k, name, html]) => `${k === "watch" ? `</div><h2>More</h2><div class="group">` : ""}<details class="step" id="s${k}" name="step"><summary>${k > 0 ? `<i id="i${k}"></i>` : ""}<span><b>${name}</b><small id="d${k}"></small></span></summary><div class="body">${html}</div></details>`).join("") + `</div><p class="hint">PurePulse is a student prototype, not a medical device. It can miss a fall.</p>`;
       main.onclick = e => { const b = e.target.closest("[data-do]"); if (b) { const [, name, i] = b.dataset.do.match(/(\D+)(\d*)/); ACT[name](b, +i); } };
-      main.onsubmit = e => { e.preventDefault(); const f = e.target; f.id === "f1" ? saveNames(f) : f.id === "f2" ? connect(f) : run(f, "/api/telegram", { token: $("token").value.trim() }, ""); };
+      main.onsubmit = e => { e.preventDefault(); const f = e.target; f.id === "f1" ? saveNames(f) : connect(f); };
       main.oninput = e => { if (e.target.closest("#f1")) { dirty = true; if (e.target.name === "me") me = e.target.value; else owner(); } };
       main.onchange = async e => { const k = e.target.dataset.key, v = e.target.checked; if (k in phone) PP.keep({ [k]: v }); else if (k && !await run(e.target, "/api/settings", { [k]: v }, "Saved.")) e.target.checked = !v; };
     },
     update(n) {
       const s = W.settings, d = W.live, quiet = n.now ? "" : "Waiting for the watch."; if (!s || !d) return say($("lead"), quiet);   // quiet: old news is not shown as news
-      const done = steps(), left = [1, 2, 3].filter(k => !done[k]), names = s.people.map(p => p.name), chats = s.telegram.chats || [], now = JSON.stringify([s.wearer, s.phone, names]), yes = [...new Set([...s.people.filter(p => p.ok).map(p => p.name), ...chats])];
+      const done = steps(), left = [1, 2, 3].filter(k => !done[k]), names = s.people.map(p => p.name), now = JSON.stringify([s.wearer, s.phone, names]), yes = s.people.filter(p => p.ok).map(p => p.name);
       if (now !== filled && !dirty) { filled = now; $("wearer").value = s.wearer; $("tel").value = s.phone || ""; me = phone.self ? "*" : phone.me; family(names.length ? names : [""]); }
       if (asked) open(asked === "?" ? left[0] : asked, asked !== "?");
       say($("lead"), quiet || "Will a phone ring? " + PP.ready(n).text);
-      const words = [, done[1] && list([s.wearer, ...names]), quiet || d.net > 0 && PP.net(d, s), done[3] && "Tested: " + (list(yes) || d.ready), ["Optional", "Checking the token", "Works", "Token refused"][s.telegram.state]];
+      const words = [, done[1] && list([s.wearer, ...names]), quiet || d.net > 0 && PP.net(d, s), done[3] && "Tested: " + (list(yes) || d.ready)];
       for (const k in done) { say($("d" + k), words[k] || "Not done yet"); $("i" + k).className = done[k] ? "done" : ""; put($("i" + k), done[k] ? PP.check : k); }
       wifiPart(d, s, quiet); put($("offline"), d.net === 3 ? "" : `<p>${esc(PP.net(d, s))}</p>${button("open2", "Go to step 2")}`); say($("topic"), s.topic);
       if (android) $("direct").href = `ntfy://ntfy.sh/${encodeURIComponent(s.topic)}?display=${encodeURIComponent(s.wearer)}`;
       $("wa").href = "https://wa.me/?text=" + letter(s); $("sms").href = "sms:?&body=" + letter(s);
       if (tested) tell($("oks"), [, "Sending.", "Sent. Every phone with ntfy should ring now.", "Not sent. Please check the WiFi in step 2."][d.test] || "");
-      put($("oks"), names.map(n => `<li>${yes.includes(n) ? `<i class="done">${PP.check}</i><p><b>${esc(n)}</b>This phone rings.</p>` : `<i></i><p><b>${esc(n)}</b>Has not tapped a message yet.</p>`}</li>`).join("")); put($("tg"), telegram(s.telegram));
+      put($("oks"), names.map(n => `<li>${yes.includes(n) ? `<i class="done">${PP.check}</i><p><b>${esc(n)}</b>This phone rings.</p>` : `<i></i><p><b>${esc(n)}</b>Has not tapped a message yet.</p>`}</li>`).join(""));
       const dead = [d.light === false && "the finger sensor", d.motion === false && "the movement sensor, so falls are not noticed", d.screen === false && "the display"].filter(Boolean), k = d.knock;
       say($("parts"), quiet || (dead.length ? `Not answering: ${list(dead)}.` : "All parts answer.") + (d.battery ? ` Battery ${Math.round(d.battery)}%.` : ""));
       say($("knock"), k ? `Last hard knock${at(k.t)}: ${(+k.hit).toFixed(1)} g, tilt ${Math.round(k.angle)} degrees, ${["drop", "still"].map(x => (k[x] ? "" : "not ") + x).join(", ")}. ${k.fall ? "Taken as a fall." : "Not taken as a fall."}` : "No hard knock so far.");

@@ -36,6 +36,8 @@ namespace Limit {
   const int QUIET_TOLD_SECONDS = 1800;   // ... or this, if the family knew about it. Dangerous readings always use the shorter time
   const int OFF_SECONDS   = 600;   // finger off this long: a gentle reminder
   const int SOS_HOLD_MS   = 2000;  // hold the button this long to call for help
+  const int REST_SECONDS  = 300;   // nothing has moved for this long: the watch rests, because maybe nobody wears it
+  const float WAKE_G      = 0.12f; // it wakes when the pull changes this much for 0.05 s: somebody picks it up or puts it on
 }
 
 // ---------------- FALLS ----------------

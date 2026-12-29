@@ -5,8 +5,9 @@
 
   /* ---------- the big card ---------- */
   const CANT = "Can't measure right now", KEEP = "Keep the finger still for a few seconds.", TROUBLE = {
+    no_finger: ["Not measuring", "No finger on the sensor."],
     measuring: ["Measuring", KEEP], moving: [CANT, "The hand is moving. " + KEEP],
-    weak_signal: [CANT, "The pulse is faint. Rest the finger lightly on the sensor. Warm hands help."], no_sensor: [CANT, "The finger sensor does not answer. Check its cable."],
+    weak_signal: [CANT, "The pulse is faint. Rest the finger lightly on the sensor."], no_sensor: [CANT, "The finger sensor does not answer. Check its cable."],
   };
   const ago = s => s < 60 ? "just now" : PP.lasts(s) + " ago";
   const call = n => { const p = ((W.settings || {}).phone || "").replace(/[^\d+]/g, ""); return p ? `<a class="btn line" href="tel:${p}">Call ${esc(n)}</a>` : ""; };
@@ -15,7 +16,7 @@
   PP.answer = d => {
     const n = d.name || "Mum", a = d.alert, l = d.last || {}, falls = d.motion ? " The watch still notices falls." : "";
     if (d.reason === "lost" && a) return { tone: "alert", urgent: "lost", say: "Lost the watch", why: `The last news was an alert: ${PP.headline(a.kind, n)}${at(a.t)}. Please check on ${n} now.`, act: call(n) };
-    if (d.reason === "lost") return { tone: "none", urgent: "lost", say: d.heard ? "Lost the watch" : "Can't find the watch", why: (d.heard ? `Nothing heard since ${time(d.heard)}, so this page can't tell how ${n} is.` : "") + " Is this phone on the right WiFi? Is the watch switched on?" };
+    if (d.reason === "lost") return { tone: "none", urgent: "lost", say: d.heard ? "Lost the watch" : "Can't find the watch", why: (d.heard ? `Nothing heard since ${time(d.heard)}, so this page can't tell how ${n} is.` : "") + " Is this phone on the right WiFi, and the watch switched on?" };
     if (d.state === "ALERT") {
       const x = a || { kind: "", t: d.since, id: 1 }, value = PP.reading(x.kind, x), when = `${at(x.t)}, ${ago(d.now - x.t)}.`;
       return { tone: "alert", urgent: x.id, alarm: true, say: x.kind === "sos" && x.by ? x.by + " needs help" : PP.headline(x.kind, n),
@@ -33,8 +34,9 @@
     if (d.state === "POSSIBLE_CONCERN") return { tone: "watch", say: PP.headline(d.reason, n), why: `${PP.reading(d.reason, d) || PP.thing(d.reason)}. If this lasts half a minute, the watch asks ${n}.` };
     if (d.state === "UNKNOWN" && !d.reason) return { tone: "none", say: "Looking for the watch", why: "This takes a few seconds." };
     // The usual case: the watch is worn, the finger sensor is not. That is no trouble, so it does not sound like one
+    if (d.rest) return { tone: "cant", say: "The watch is resting", why: `Nothing has moved since ${time(d.rest)}. Maybe nobody is wearing it.${falls}` };
     if (d.reason === "no_finger" && d.motion) return { tone: "cant", say: "Watching for falls", why: "Pulse and oxygen need a finger on the sensor." };
-    const t = d.reason === "no_finger" ? ["Not measuring", "No finger on the sensor."] : TROUBLE[d.reason === "ok" ? "measuring" : d.reason] || [CANT, "The signal is not clear. " + KEEP];
+    const t = TROUBLE[d.reason === "ok" ? "measuring" : d.reason] || [CANT, "The signal is not clear. " + KEEP];
     return { tone: d.state === "UNKNOWN" ? "none" : "cant", say: t[0], why: `${t[1]} ${d.reason === "measuring" ? "" : "This is not an alarm."}${falls}` };
   };
 
@@ -65,7 +67,7 @@
   PP.ready = d => {
     const s = W.settings, not = (why, go, button) => ({ text: "Not yet. " + why, go, button }); if (!s || d.state === "UNKNOWN" && !d.now) return { text: "" };
     if (d.demo) return { text: "Demo: no phone is rung." };
-    const chats = (s.telegram || {}).chats || [], yes = [...new Set([...s.people.filter(p => p.ok).map(p => p.name), ...chats])], no = s.people.map(p => p.name).filter(x => !yes.includes(x));
+    const yes = s.people.filter(p => p.ok).map(p => p.name), no = s.people.map(p => p.name).filter(x => !yes.includes(x));
     if (!s.people.length) return not("Nobody is in the list yet.", 1, "Add names");
     if (d.motion === false) return not("The watch can't notice falls: its movement sensor does not answer.", "watch", "Look at the watch");
     if (d.net !== 3) return not(PP.net(d, s), 2, d.why === "password" ? "Type it again" : d.net ? "Check the WiFi" : "Choose the WiFi");

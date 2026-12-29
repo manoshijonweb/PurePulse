@@ -10,7 +10,7 @@ A page on the watch only alarms phones that are at home with the page open. A fa
 | Idea | Rings a locked, muted phone | Cost and effort | |
 |---|---|---|---|
 | **ntfy app** | yes, after one switch in the app | free, no account, one address for the whole family | **chosen** |
-| **Telegram bot** | only if not muted | free, one person has to make a bot | **optional second way** |
+| **Telegram bot** | only if not muted | free, one person has to make a bot | not used |
 | Page with alarm sound | only while it is open | nothing | kept, helps at home |
 | Pushover | yes | 5 dollars for each phone, accounts | |
 | WhatsApp | only if not muted | official way needs a business account, the others may stop any day | |
@@ -25,9 +25,11 @@ A page on the watch only alarms phones that are at home with the page open. A fa
 - The family's buttons carry their names. One tap answers, the others hear who is going, and the noise stops.
 - A press by the wearer *after* the family was told does not end it silently: the family reads "pressed I'm OK, please still call".
 - **Honest at all times.** The bell on the watch and the page only show "ready" when there is internet and a person has proved that their phone rings.
-- The message about a silent watch is left at ntfy in advance and moved on every 15 minutes. If the watch dies, nobody moves it, and it is delivered.
+- The message about a silent watch is left at ntfy in advance and moved on every 20 minutes. If the watch dies, nobody moves it, and it is delivered.
 - Restarts lose nothing: an open alert is asked again and told again.
-- If the network part hangs for 3 minutes, the watch restarts itself.
+- If the network part hangs for 1 minute, the watch restarts itself. The list of events (`/api/log`) says why it started.
+- An alert does not wait for the check whether there is internet: it is sent at once.
+- Urgent alerts repeat after 20 and 40 seconds, because a push to an iPhone is sometimes lost on its way.
 
 ## The watch
 From the drawings (left wrist, rev B): the display stands upright, the red button is left of it, the motor lies on the skin, there is no buzzer, and the pulse sensor sits on a finger with a cable. So the program needs only one button, writes big, and vibrates. A buzzer still works if one is added.
@@ -37,6 +39,7 @@ From the drawings (left wrist, rev B): the display stands upright, the red butto
 - **Red only means help or alarm.** Blue is for everything else that can be pressed. The raised red Help button is the red button of the watch. It asks once more, and touches in the first 0.8 seconds after that do not count, for shaky hands.
 - **Setup is needed once**, so it sits in the top corner and not in the bar. When something is missing, a yellow card on Now leads to the right step.
 - **No finger on the sensor is normal**, so the page then says "Watching for falls" and not "Not measuring". Without the movement sensor it never says so.
+- **The watch rests when nothing has moved for 5 minutes**, but it only darkens. The sensors and the home WiFi stay on, because a person who lies very still looks like a table. So the page says "Maybe nobody is wearing it" and never claims it. A deeper sleep would save more, but the WiFi would have to go off.
 - The display says in words why no phone would ring. A crossed-out bell was not clear enough.
 
 ## Falls

@@ -5,7 +5,7 @@ Also: less clunky, light, no needless delays, faster oxygen.
 
 ## Three promises
 1. A possible fall is noticed and asked about within about 2 seconds of the impact.
-2. No answer 10 seconds after the impact: every family phone rings, also locked and far away, and again every minute until someone answers.
+2. No answer 10 seconds after the impact: every family phone rings, also locked and far away, again after 20 and 40 seconds, then every minute and later less often, until someone answers.
 3. The page and the watch always say honestly whether that would work right now.
 
 ## One simple rule for every alert
@@ -15,18 +15,18 @@ Also: less clunky, light, no needless delays, faster oxygen.
 | Worrying reading that lasted 30 s | 15 s | everyone is told |
 | Dangerous reading, SOS | not at all | everyone is told at once |
 A press on the watch while it asks = "I'm OK", nobody is told. Getting up and moving also ends a fall question.
-After "told", the alert ends when a person says "I'm going" (on the page, in the push message, in Telegram), when the wearer
+After "told", the alert ends when a person says "I'm going" (on the page, in the push message), when the wearer
 presses the button (the family is told "pressed I'm OK, please still call"), or, for readings, when they are normal for a minute.
 There is ONE list of people. No first and second group any more.
 
 ## How phones get told
-- Main way: the free app **ntfy** (ntfy.sh). No account. The whole family subscribes to one secret address made by the watch,
+- The free app **ntfy** (ntfy.sh). No account. The whole family subscribes to one secret address made by the watch,
   like `pp-k7mq-4xwd-r9tn`. The message has up to 3 buttons with names ("Sara is going"); tapping the message calls the wearer
   if a phone number is saved. iPhone: "Critical alerts for max priority" in ntfy's settings makes it sound even when muted (app 1.9.0 or later).
   Android: "Keep alerting for highest priority" (settings) and "Instant delivery" (for the address) make it ring until stopped and without delay.
-- Second way, optional: a **Telegram** bot of the family. Someone makes a bot with @BotFather and pastes the token once;
-  everyone else only taps a link `https://t.me/<bot>?start=<code>` and presses Start.
-- If the watch goes silent (off, empty, no WiFi), the push service itself tells the family after about 30 minutes.
+- iPhones get ntfy's messages through Google's and Apple's services, where some are lost at certain times of every hour
+  ([ntfy issue 2249](https://github.com/binwiederhier/ntfy/issues/2249)). That is why urgent alerts repeat after 20 and 40 seconds.
+- If the watch goes silent (off, empty, no WiFi), the push service itself tells the family after about 40 minutes.
 - Pages that are open in the house also show the alert and beep.
 
 ## Requests. JSON unless noted. Every POST needs the header `X-PurePulse: 1`. Errors: status 4xx and {"error":"text in lower case, for people"}
@@ -52,10 +52,11 @@ There is ONE list of people. No first and second group any more.
   "net":3,                     // 0 no home WiFi saved, 1 not connected, 2 on the WiFi but no internet, 3 online
   "why":"",                    // when net is 1: "password", "missing" (network not found) or ""
   "address":"192.168.1.23",    // on the home WiFi, or ""
-  "ready":1,                   // how many people have confirmed that their phone rings (ntfy or Telegram)
+  "ready":1,                   // how many people have confirmed that their phone rings in a test
   "test":0,                    // test message: 0 none, 1 sending, 2 sent, 3 not sent
   "light":true,"motion":true,"screen":true,   // sensors answering
   "battery":80,                // missing when not measured
+  "rest":1798116700,           // the watch rests: since when nothing has moved. Missing when it does not
   "knock":{"t":1798116990,"hit":3.1,"angle":84,"drop":true,"still":true,"fall":true},   // last hard knock, missing if none
   "revLog":3,"revHistory":2,"revSettings":5,     // fetch the list again when its number changed
                                // "now" grows every second while the watch works: still for 5 s = lost. "wave" stands still when the light sensor is unplugged
@@ -66,8 +67,7 @@ There is ONE list of people. No first and second group any more.
 { "wearer":"Mum","phone":"+971501234567",        // phone may be ""
   "people":[{"name":"Sara","ok":1798110000},{"name":"Omar","ok":0}],   // ok: last time this person tapped their name in a message, 0 = never. At most 6
   "silent":true,"daily":true,   // tell the family when the watch goes silent; one quiet "all is well" message in the evening
-  "topic":"pp-k7mq-4xwd-r9tn","wifi":"Home","wifiName":"PurePulse-AB12",   // wifi: home WiFi name or ""
-  "telegram":{"state":0,"bot":"","code":"r9tn","chats":["Sara"]} }     // state: 0 none, 1 checking the token, 2 works, 3 token refused
+  "topic":"pp-k7mq-4xwd-r9tn","wifi":"Home","wifiName":"PurePulse-AB12" } // wifi: home WiFi name or ""
 ```
 ### GET /api/log    newest last, at most 60
 `[{"t":1798110000,"kind":"fall","how":"answered","who":"Sara","told":10,"sent":11,"end":50,"hr":0,"spo2":0}]`
@@ -83,7 +83,6 @@ uint32 t (little endian), then bytes: hr, hrMin, hrMax, spo2 x 2, spo2Min x 2, c
 | /api/time | {"t":unix,"zone":minutes east} | send when clock is false |
 | /api/settings | any of wearer, phone, people:[{name}], silent, daily | ok is kept for names that stay |
 | /api/wifi | {"ssid","pass"} | ssid "" forgets it |
-| /api/telegram | {"token"} | "" forgets it |
 | /api/test | {} | rings every phone now, with name buttons |
 | /api/answer | {"who","id"} | "I'm going" |
 | /api/sos | {"who"} | raises the alarm from a page |

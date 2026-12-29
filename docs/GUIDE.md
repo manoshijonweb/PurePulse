@@ -39,7 +39,7 @@ It takes about 10 minutes. You need the watch, your phone, and the password of t
 
 ### Part A: the watch (once)
 
-1. **Switch the watch on.** It shows a square code. If it shows the time instead, press the red button twice.
+1. **Switch the watch on.** It shows a square code. If it shows the time instead, press the red button twice. If the display is dark, press once to wake it.
 2. **Scan the code** with your phone's camera and join the WiFi of the watch. The page opens by itself. If it doesn't, open `http://192.168.4.1` in your browser.
 3. **Names.** Type who wears the watch and who should be called. Press **Save**.
 4. **Home WiFi.** Tap your WiFi, type its password and press **Connect**. It must be a 2.4 GHz WiFi.
@@ -63,6 +63,16 @@ Without this, a muted phone may stay silent.
 | **iPhone** | In ntfy's settings: **Critical alerts for max priority** |
 | **Android** | In ntfy's settings: **Keep alerting for highest priority**. Then in the menu of the new address: **Instant delivery** |
 
+#### If an iPhone rings late
+
+An iPhone can get a message minutes late, or not at all, while an Android phone rings at once. The watch sent it in time. ntfy has to pass messages for iPhones through Google and Apple, and [some are lost there](https://github.com/binwiederhier/ntfy/issues/2249) at certain times of every hour. The makers of ntfy are working on it.
+
+- **Keep the ntfy app up to date**, so you get the fix when it comes.
+- **Wait a few minutes between tests.** After many messages in a short time, ntfy holds back the next ones.
+- **Add an Android phone to the family list** if you can, with Instant delivery switched on.
+
+The watch helps too: if nobody answers, it rings again after 20 and 40 seconds, then every minute, and later less often.
+
 ### Part C: test it
 
 1. On the page, press **Ring all phones now**.
@@ -83,6 +93,12 @@ Without this, a muted phone may stay silent.
 
 ![The page: how Mum is now, the history, and the Help button](images/page.png)
 
+## When nobody wears it
+
+If the watch lies still for 5 minutes, it goes to sleep: the display and the red light switch off. **Pick it up, put it on, or press the button, and it wakes up.**
+
+While it sleeps, it still notices falls, and holding the red button still calls for help. It can only feel movement, so it may also go dark on someone who sits or sleeps very still. That is fine.
+
 ## What the display says
 
 | Words | Meaning |
@@ -91,6 +107,7 @@ Without this, a muted phone may stay silent.
 | **No internet** | The WiFi works but has no internet. No phone would ring. |
 | **No phones** | Nobody has tapped their name in a test yet. Do Part C. |
 | A small bell | All is ready |
+| Nothing, it is dark | The watch is asleep. Move it or press the button. |
 | **Nobody reached** | The message did not get out. Call out for help. |
 
 ## Two rules
